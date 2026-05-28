@@ -30,8 +30,10 @@
 
 #include "sysincl.h"
 
+#ifndef _WIN32
 #include <netdb.h>
 #include <resolv.h>
+#endif
 
 #include "nameserv.h"
 #include "socket.h"
@@ -159,7 +161,9 @@ DNS_IPAddress2Name(IPAddr *ip_addr, char *name, int len)
 void
 DNS_Reload(void)
 {
+#ifndef _WIN32
   res_init();
+#endif
 }
 
 /* ================================================== */

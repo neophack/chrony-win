@@ -109,6 +109,13 @@ open_socket(int family)
         bound_sock_fd4 = local_addr.ip_addr.addr.in4 != INADDR_ANY;
 
       break;
+#ifdef _WIN32
+    case IPADDR_UNSPEC:
+      /* On Windows, Unix domain sockets are not available. The command
+         interface uses the existing UDP IPv4/IPv6 sockets and grants
+         full access to localhost connections. */
+      return INVALID_SOCK_FD;
+#else
     case IPADDR_UNSPEC:
       local_path = CNF_GetBindCommandPath();
 
@@ -119,6 +126,7 @@ open_socket(int family)
       }
 
       break;
+#endif
     default:
       assert(0);
   }
@@ -213,10 +221,17 @@ CAM_Finalise(void)
 void
 CAM_OpenUnixSocket(void)
 {
+#ifdef _WIN32
+  /* On Windows, Unix domain sockets are not available. The command interface
+     uses the existing UDP IPv4/IPv6 sockets (sock_fd4/sock_fd6) and grants
+     full access to localhost connections in read_from_cmd_socket(). */
+  (void)0;
+#else
   /* This is separated from CAM_Initialise() as it needs to be called when
      the process has already dropped the root privileges */
   if (CNF_GetBindCommandPath())
     sock_fdu = open_socket(IPADDR_UNSPEC);
+#endif
 }
 
 /* ================================================== */
@@ -1619,7 +1634,13 @@ read_from_cmd_socket(int sock_fd, int event, void *anything)
       return;
     }
 
+#ifdef _WIN32
+    /* On Windows, there is no Unix domain socket. Grant full access to
+       localhost connections on the IP sockets instead. */
+    full_access = localhost;
+#else
     full_access = 0;
+#endif
   } else if (sock_fd == sock_fdu && sck_message->addr_type == SCK_ADDR_UNIX) {
     remote_ip.family = IPADDR_UNSPEC;
     localhost = 1;

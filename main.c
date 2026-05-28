@@ -59,6 +59,10 @@
 #include "tempcomp.h"
 #include "util.h"
 
+#ifdef _WIN32
+#include "getopt.h"
+#endif
+
 /* ================================================== */
 
 /* Set when the initialisation chain has been completed.  Prevents finalisation
@@ -302,10 +306,17 @@ post_init_rtc_hook(void *anything)
 static void
 check_pidfile(void)
 {
+#ifdef _WIN32
+  static HANDLE pidfile_mutex = NULL;
+  pidfile_mutex = CreateMutexA(NULL, FALSE, "Global\\chronyd");
+  if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    LOG_FATAL("Another chronyd instance may already be running");
+  }
+#else
   const char *pidfile = CNF_GetPidFile();
   FILE *in;
   int pid, count;
-  
+
   if (!pidfile)
     return;
 
@@ -315,7 +326,7 @@ check_pidfile(void)
 
   count = fscanf(in, "%d", &pid);
   fclose(in);
-  
+
   if (count != 1)
     return;
 
@@ -324,6 +335,7 @@ check_pidfile(void)
 
   LOG_FATAL("Another chronyd may already be running (pid=%d), check %s",
             pid, pidfile);
+#endif
 }
 
 /* ================================================== */
@@ -344,6 +356,7 @@ write_pidfile(void)
 
 /* ================================================== */
 
+#ifndef _WIN32
 #define DEV_NULL "/dev/null"
 
 static void
@@ -423,6 +436,7 @@ go_daemon(void)
     }
   }
 }
+#endif /* !_WIN32 */
 
 /* ================================================== */
 
@@ -602,9 +616,11 @@ int main
   SCK_PreInitialise();
 
   /* Turn into a daemon */
+#ifndef _WIN32
   if (!nofork) {
     go_daemon();
   }
+#endif
 
   if (log_file) {
     LOG_OpenFileLog(log_file);

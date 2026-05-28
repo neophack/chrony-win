@@ -120,6 +120,20 @@ RCL_ModifyOffset(uint32_t ref_id, double offset)
 
 #endif /* !FEAT_REFCLOCK */
 
+/* Refclock drivers not available on Windows */
+#ifdef _WIN32
+#include "refclock.h"
+#ifndef FEAT_PPS
+RefclockDriver RCL_PPS_driver = { NULL, NULL, NULL };
+#endif
+#ifndef FEAT_PHC
+RefclockDriver RCL_PHC_driver = { NULL, NULL, NULL };
+#endif
+#ifndef FEAT_RTC
+RefclockDriver RCL_RTC_driver = { NULL, NULL, NULL };
+#endif
+#endif
+
 #ifndef FEAT_SIGND
 
 void

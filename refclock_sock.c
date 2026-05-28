@@ -143,13 +143,17 @@ static void read_sample(int sockfd, int event, void *anything)
 
 static int sock_initialise(RCL_Instance instance)
 {
+#ifdef _WIN32
+  LOG(LOGS_ERR, "SOCK refclock not supported on Windows");
+  return 0;
+#else
   int sockfd;
   char *path;
 
   RCL_CheckDriverOptions(instance, NULL);
 
   path = RCL_GetDriverParameter(instance);
- 
+
   sockfd = SCK_OpenUnixDatagramSocket(NULL, path, 0);
   if (sockfd < 0)
     LOG_FATAL("Could not open socket %s", path);
@@ -157,16 +161,19 @@ static int sock_initialise(RCL_Instance instance)
   RCL_SetDriverData(instance, (void *)(long)sockfd);
   SCH_AddFileHandler(sockfd, SCH_FILE_INPUT, read_sample, instance);
   return 1;
+#endif
 }
 
 static void sock_finalise(RCL_Instance instance)
 {
+#ifndef _WIN32
   int sockfd;
 
   sockfd = (long)RCL_GetDriverData(instance);
   SCH_RemoveFileHandler(sockfd);
   SCK_RemoveSocket(sockfd);
   SCK_CloseSocket(sockfd);
+#endif
 }
 
 RefclockDriver RCL_SOCK_driver = {

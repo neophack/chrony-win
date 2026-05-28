@@ -39,6 +39,30 @@
 
 /* ================================================== */
 
+#ifdef _WIN32
+static WSADATA wsa_data;
+static int wsa_initialized = 0;
+
+void SCH_InitWinsock(void) {
+  if (!wsa_initialized) {
+    int result = WSAStartup(MAKEWORD(2, 2), &wsa_data);
+    if (result != 0) {
+      LOG_FATAL("WSAStartup failed: %d", result);
+    }
+    wsa_initialized = 1;
+  }
+}
+
+void SCH_CleanupWinsock(void) {
+  if (wsa_initialized) {
+    WSACleanup();
+    wsa_initialized = 0;
+  }
+}
+#endif
+
+/* ================================================== */
+
 /* Flag indicating that we are initialised */
 static int initialised = 0;
 
@@ -126,6 +150,10 @@ handle_slew(struct timespec *raw,
 void
 SCH_Initialise(void)
 {
+#ifdef _WIN32
+  SCH_InitWinsock();
+#endif
+
   file_handlers = ARR_CreateInstance(sizeof (FileHandlerEntry));
 
   n_timer_queue_entries = 0;
@@ -166,6 +194,10 @@ SCH_Finalise(void) {
   LCL_RemoveParameterChangeHandler(handle_slew, NULL);
 
   initialised = 0;
+
+#ifdef _WIN32
+  SCH_CleanupWinsock();
+#endif
 }
 
 /* ================================================== */
@@ -180,8 +212,10 @@ SCH_AddFileHandler
   assert(events);
   assert(fd >= 0);
   
+#ifndef _WIN32
   if (fd >= FD_SETSIZE)
     LOG_FATAL("Too many file descriptors");
+#endif
 
   /* Resize the array if the descriptor is highest so far */
   while (ARR_GetSize(file_handlers) <= fd) {
@@ -811,7 +845,11 @@ SCH_MainLoop(void)
       LOG_FATAL("Nothing to do");
 
     status = select(one_highest_fd, p_read_fds, p_write_fds, p_except_fds, ptv);
+#ifdef _WIN32
+    errsv = WSAGetLastError();
+#else
     errsv = errno;
+#endif
 
     LCL_ReadRawTime(&now);
     LCL_CookTime(&now, &cooked, &err);
@@ -829,7 +867,11 @@ SCH_MainLoop(void)
     last_select_ts_err = err;
 
     if (status < 0) {
+#ifdef _WIN32
+      if (!need_to_exit && errsv != WSAEINTR) {
+#else
       if (!need_to_exit && errsv != EINTR) {
+#endif
         LOG_FATAL("select() failed : %s", strerror(errsv));
       }
     } else if (status > 0) {

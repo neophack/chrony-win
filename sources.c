@@ -32,6 +32,10 @@
 
 #include "sysincl.h"
 
+#ifdef _WIN32
+#include "compat_glob.h"
+#endif
+
 #include "sources.h"
 #include "sourcestats.h"
 #include "memory.h"

@@ -69,7 +69,11 @@ get_tz_leap(time_t when, int *tai_offset)
       return tz_leap;
     strcpy(tz_orig, tz_env);
   }
+#ifdef _WIN32
+  _putenv_s("TZ", CNF_GetLeapSecTimezone());
+#else
   setenv("TZ", CNF_GetLeapSecTimezone(), 1);
+#endif
   tzset();
 
   /* Get the TAI-UTC offset, which started at the epoch at 10 seconds */
@@ -84,10 +88,19 @@ get_tz_leap(time_t when, int *tai_offset)
 
   t = mktime(&stm);
 
-  if (tz_env)
+  if (tz_env) {
+#ifdef _WIN32
+    _putenv_s("TZ", tz_orig);
+#else
     setenv("TZ", tz_orig, 1);
-  else
+#endif
+  } else {
+#ifdef _WIN32
+    _putenv_s("TZ", "");
+#else
     unsetenv("TZ");
+#endif
+  }
   tzset();
 
   if (t == -1)

@@ -44,6 +44,8 @@
 #include "sys_posix.h"
 #elif defined(MACOSX)
 #include "sys_macosx.h"
+#elif defined(WINNT)
+#include "sys_windows.h"
 #endif
 
 /* ================================================== */
@@ -68,6 +70,8 @@ SYS_Initialise(int clock_control)
   SYS_NetBSD_Initialise();
 #elif defined(MACOSX)
   SYS_MacOSX_Initialise();
+#elif defined(WINNT)
+  SYS_Windows_Initialise();
 #else
 #error Unknown system
 #endif
@@ -90,6 +94,8 @@ SYS_Finalise(void)
   SYS_NetBSD_Finalise();
 #elif defined(MACOSX)
   SYS_MacOSX_Finalise();
+#elif defined(WINNT)
+  SYS_Windows_Finalise();
 #else
 #error Unknown system
 #endif
@@ -107,6 +113,11 @@ void SYS_DropRoot(uid_t uid, gid_t gid, SYS_ProcessContext context)
   SYS_NetBSD_DropRoot(uid, gid, context, !null_driver);
 #elif defined(MACOSX) && defined(FEAT_PRIVDROP)
   SYS_MacOSX_DropRoot(uid, gid, context);
+#elif defined(WINNT)
+  (void)uid;
+  (void)gid;
+  (void)context;
+  DEBUG_LOG("Privilege dropping not applicable on Windows");
 #else
   LOG_FATAL("dropping root privileges not supported");
 #endif
@@ -129,6 +140,8 @@ void SYS_SetScheduler(int SchedPriority)
 {
 #if defined(MACOSX)
   SYS_MacOSX_SetScheduler(SchedPriority);
+#elif defined(WINNT)
+  SYS_Windows_SetScheduler(SchedPriority);
 #elif defined(HAVE_PTHREAD_SETSCHEDPARAM)
   SYS_Posix_SetScheduler(SchedPriority);
 #else
@@ -140,7 +153,9 @@ void SYS_SetScheduler(int SchedPriority)
 
 void SYS_LockMemory(void)
 {
-#if defined(HAVE_MLOCKALL)
+#if defined(WINNT)
+  SYS_Windows_MemLockAll();
+#elif defined(HAVE_MLOCKALL)
   SYS_Posix_MemLockAll();
 #else
   LOG_FATAL("memory locking not supported");

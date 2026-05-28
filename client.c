@@ -31,6 +31,10 @@
 
 #include "sysincl.h"
 
+#ifdef _WIN32
+#include "getopt.h"
+#endif
+
 #include "array.h"
 #include "candm.h"
 #include "cmac.h"
@@ -47,7 +51,11 @@
 #include <editline/readline.h>
 #endif
 
+#ifndef _WIN32
 #define MAX_UNIX_SOCKET_LENGTH (sizeof ((struct sockaddr_un *)NULL)->sun_path)
+#else
+#define MAX_UNIX_SOCKET_LENGTH 108
+#endif
 
 /* ================================================== */
 
@@ -63,8 +71,10 @@ static ARR_Instance server_addresses;
 
 static int sock_fd = -1;
 
+#ifndef _WIN32
 static char sock_dir1[MAX_UNIX_SOCKET_LENGTH];
 static char sock_dir2[MAX_UNIX_SOCKET_LENGTH];
+#endif
 
 static volatile int quit = 0;
 
@@ -170,11 +180,14 @@ get_addresses(const char *hostnames, int port)
       *s2++ = '\0';
 
     /* hostname starting with / is considered a path of Unix domain socket */
+#ifndef _WIN32
     if (hostname[0] == '/') {
       addr = ARR_GetNewElement(addrs);
       addr->type = SCK_ADDR_UNIX;
       addr->addr.path = Strdup(hostname);
-    } else {
+    } else
+#endif
+    {
       if (DNS_Name2IPAddress(hostname, ip_addrs, DNS_MAX_ADDRESSES) != DNS_Success) {
         DEBUG_LOG("Could not get IP address for %s", hostname);
         continue;
@@ -214,6 +227,7 @@ free_addresses(ARR_Instance addresses)
 
 /* ================================================== */
 
+#ifndef _WIN32
 /* Bind a Unix domain socket and connect it to the server chronyd socket.
 
    Access to the sockets is restricted by the permissions and ownership
@@ -332,6 +346,7 @@ error1:
 
   return -1;
 }
+#endif /* !_WIN32 */
 
 /* ================================================== */
 /* Initialise the socket used to talk to the daemon */
@@ -343,9 +358,11 @@ open_socket(struct Address *addr)
     case SCK_ADDR_IP:
       sock_fd = SCK_OpenUdpSocket(&addr->addr.ip, NULL, NULL, 0);
       break;
+#ifndef _WIN32
     case SCK_ADDR_UNIX:
       sock_fd = open_unix_socket(addr->addr.path);
       break;
+#endif
     default:
       assert(0);
   }
@@ -367,12 +384,14 @@ close_io(void)
   SCK_RemoveSocket(sock_fd);
   SCK_CloseSocket(sock_fd);
 
+#ifndef _WIN32
   if (sock_dir2[0] != '\0')
     rmdir(sock_dir2);
   if (sock_dir1[0] != '\0')
     rmdir(sock_dir1);
   sock_dir2[0] = '\0';
   sock_dir1[0] = '\0';
+#endif
 
   sock_fd = -1;
 }
@@ -3593,7 +3612,12 @@ print_help(const char *progname)
              "  -u USER\tSpecify user (%s)\n"
              "  -v, --version\tPrint version and exit\n"
              "      --help\tPrint usage and exit\n",
-             progname, DEFAULT_COMMAND_SOCKET",127.0.0.1,::1",
+             progname,
+#ifdef _WIN32
+             "127.0.0.1,::1",
+#else
+             DEFAULT_COMMAND_SOCKET",127.0.0.1,::1",
+#endif
              DEFAULT_CANDM_PORT, DEFAULT_CHRONYC_USER);
 }
 
@@ -3611,11 +3635,14 @@ int
 main(int argc, char **argv)
 {
   char *line;
-  const char *hostnames = NULL, *user = DEFAULT_CHRONYC_USER;
+  const char *hostnames = NULL;
   const char *progname = argv[0];
   int opt, ret = 1, multi = 0, family = IPADDR_UNSPEC;
   int port = DEFAULT_CANDM_PORT;
+#ifndef _WIN32
+  const char *user = DEFAULT_CHRONYC_USER;
   struct passwd *pw;
+#endif
 
   /* Parse long command-line options */
   for (optind = 1; optind < argc; optind++) {
@@ -3668,7 +3695,9 @@ main(int argc, char **argv)
         port = atoi(optarg);
         break;
       case 'u':
+#ifndef _WIN32
         user = optarg;
+#endif
         break;
       case 'v':
         print_version();
@@ -3680,12 +3709,14 @@ main(int argc, char **argv)
   }
 
   /* Drop root privileges if configured to do so */
+#ifndef _WIN32
   if (strcmp(user, "root") != 0 && geteuid() == 0) {
     pw = getpwnam(user);
     if (!pw)
       LOG_FATAL("Could not get user/group ID of %s", user);
     UTI_DropRoot(pw->pw_uid, pw->pw_gid);
   }
+#endif
 
   if (isatty(0) && isatty(1) && isatty(2)) {
     on_terminal = 1;
@@ -3698,10 +3729,22 @@ main(int argc, char **argv)
   DNS_SetAddressFamily(family);
 
   if (!hostnames) {
+#ifdef _WIN32
+    /* On Windows, always connect via UDP to localhost (no Unix socket) */
+    hostnames = "127.0.0.1,::1";
+#else
     hostnames = DEFAULT_COMMAND_SOCKET",127.0.0.1,::1";
+#endif
   }
 
   UTI_SetQuitSignalsHandler(signal_handler, 0);
+
+#ifdef _WIN32
+  {
+    WSADATA wsaData;
+    WSAStartup(MAKEWORD(2, 2), &wsaData);
+  }
+#endif
 
   SCK_Initialise(IPADDR_UNSPEC);
   server_addresses = get_addresses(hostnames, port);

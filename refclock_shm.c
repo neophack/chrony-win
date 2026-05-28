@@ -60,7 +60,7 @@ struct shmTime {
 
 static int shm_initialise(RCL_Instance instance) {
   const char *options[] = {"perm", NULL};
-  int id, param, perm;
+  int param, perm;
   char *s;
   struct shmTime *shm;
 
@@ -70,17 +70,44 @@ static int shm_initialise(RCL_Instance instance) {
   s = RCL_GetDriverOption(instance, "perm");
   perm = s ? strtol(s, NULL, 8) & 0777 : 0600;
 
-  id = shmget(SHMKEY + param, sizeof (struct shmTime), IPC_CREAT | perm);
-  if (id == -1) {
-    LOG_FATAL("shmget() failed : %s", strerror(errno));
-    return 0;
+#ifdef _WIN32
+  {
+    char name[64];
+    HANDLE hMap;
+
+    snprintf(name, sizeof(name), "NTP%d", param);
+    hMap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE,
+                              0, sizeof(struct shmTime), name);
+    if (!hMap) {
+      LOG_FATAL("CreateFileMapping() failed : error %lu", GetLastError());
+      return 0;
+    }
+
+    shm = (struct shmTime *)MapViewOfFile(hMap, FILE_MAP_ALL_ACCESS,
+                                          0, 0, sizeof(struct shmTime));
+    if (!shm) {
+      CloseHandle(hMap);
+      LOG_FATAL("MapViewOfFile() failed : error %lu", GetLastError());
+      return 0;
+    }
   }
-   
-  shm = (struct shmTime *)shmat(id, 0, 0);
-  if ((long)shm == -1) {
-    LOG_FATAL("shmat() failed : %s", strerror(errno));
-    return 0;
+#else
+  {
+    int id;
+
+    id = shmget(SHMKEY + param, sizeof (struct shmTime), IPC_CREAT | perm);
+    if (id == -1) {
+      LOG_FATAL("shmget() failed : %s", strerror(errno));
+      return 0;
+    }
+
+    shm = (struct shmTime *)shmat(id, 0, 0);
+    if ((long)shm == -1) {
+      LOG_FATAL("shmat() failed : %s", strerror(errno));
+      return 0;
+    }
   }
+#endif
 
   RCL_SetDriverData(instance, shm);
   return 1;
@@ -88,7 +115,11 @@ static int shm_initialise(RCL_Instance instance) {
 
 static void shm_finalise(RCL_Instance instance)
 {
+#ifdef _WIN32
+  UnmapViewOfFile(RCL_GetDriverData(instance));
+#else
   shmdt(RCL_GetDriverData(instance));
+#endif
 }
 
 static int shm_poll(RCL_Instance instance)

@@ -29,6 +29,10 @@
 
 #include "sysincl.h"
 
+#ifdef _WIN32
+#include "compat_glob.h"
+#endif
+
 #include "array.h"
 #include "conf.h"
 #include "ntp_sources.h"

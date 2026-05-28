@@ -1094,6 +1094,10 @@ UTI_HashNameToAlgorithm(const char *name)
 int
 UTI_FdSetCloexec(int fd)
 {
+#ifdef _WIN32
+  (void)fd;
+  return 1;
+#else
   int flags;
 
   flags = fcntl(fd, F_GETFD);
@@ -1110,13 +1114,32 @@ UTI_FdSetCloexec(int fd)
   }
 
   return 1;
+#endif
 }
 
 /* ================================================== */
 
+#ifdef _WIN32
+static void (*win_quit_handler)(int) = NULL;
+
+static BOOL WINAPI console_ctrl_handler(DWORD type) {
+  if (win_quit_handler &&
+      (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT || type == CTRL_CLOSE_EVENT)) {
+    win_quit_handler(SIGTERM);
+    return TRUE;
+  }
+  return FALSE;
+}
+#endif
+
 void
 UTI_SetQuitSignalsHandler(void (*handler)(int), int ignore_sigpipe)
 {
+#ifdef _WIN32
+  win_quit_handler = handler;
+  SetConsoleCtrlHandler(console_ctrl_handler, TRUE);
+  (void)ignore_sigpipe;
+#else
   struct sigaction sa;
 
   sa.sa_handler = handler;
@@ -1146,6 +1169,7 @@ UTI_SetQuitSignalsHandler(void (*handler)(int), int ignore_sigpipe)
 
   if (sigaction(SIGPIPE, &sa, NULL) < 0)
     LOG_FATAL("sigaction(%d) failed", SIGPIPE);
+#endif
 }
 
 /* ================================================== */
@@ -1156,10 +1180,22 @@ UTI_PathToDir(const char *path)
   char *dir, *slash;
   size_t dir_len;
 
+#ifdef _WIN32
+  {
+    const char *fwd, *bck;
+    fwd = strrchr(path, '/');
+    bck = strrchr(path, '\\');
+    /* Pick whichever separator appears later in the string */
+    if (!fwd && !bck)
+      return Strdup(".");
+    slash = (char *)((bck && (!fwd || bck > fwd)) ? bck : fwd);
+  }
+#else
   slash = strrchr(path, '/');
 
   if (!slash)
     return Strdup(".");
+#endif
 
   if (slash == path)
     return Strdup("/");
@@ -1202,6 +1238,7 @@ create_dir(char *p, mode_t mode, uid_t uid, gid_t gid)
     return 0;
   }
 
+#ifndef _WIN32
   /* Set its owner */
   if (lchown(p, uid, gid) < 0) {
     LOG(LOGS_ERR, "Could not change ownership of %s : %s", p, strerror(errno));
@@ -1209,6 +1246,10 @@ create_dir(char *p, mode_t mode, uid_t uid, gid_t gid)
     rmdir(p);
     return 0;
   }
+#else
+  (void)uid;
+  (void)gid;
+#endif
 
   return 1;
 }
@@ -1229,15 +1270,30 @@ UTI_CreateDirAndParents(const char *path, mode_t mode, uid_t uid, gid_t gid)
   p = (char *)Malloc(1 + strlen(path));
 
   i = k = 0;
+#ifdef _WIN32
+  if (isalpha((unsigned char)path[0]) && path[1] == ':') {
+    p[0] = path[0];
+    p[1] = path[1];
+    i = k = 2;
+  }
+#endif
   while (1) {
     p[i++] = path[k++];
 
-    if (path[k] == '/' || !path[k]) {
+    if (path[k] == '/'
+#ifdef _WIN32
+        || path[k] == '\\'
+#endif
+        || !path[k]) {
       /* Check whether its end of string, a trailing / or group of / */
       last = 1;
       j = k;
       while (path[j]) {
-        if (path[j] != '/') {
+        if (path[j] != '/'
+#ifdef _WIN32
+            && path[j] != '\\'
+#endif
+            ) {
           /* Pick up a / into p[] thru the assignment at the top of the loop */
           k = j - 1;
           last = 0;
@@ -1270,6 +1326,25 @@ UTI_CreateDirAndParents(const char *path, mode_t mode, uid_t uid, gid_t gid)
 int
 UTI_CheckDirPermissions(const char *path, mode_t perm, uid_t uid, gid_t gid)
 {
+#ifdef _WIN32
+  struct _stat buf;
+
+  (void)perm;
+  (void)uid;
+  (void)gid;
+
+  if (_stat(path, &buf) < 0) {
+    LOG(LOGS_ERR, "Could not access %s : %s", path, strerror(errno));
+    return 0;
+  }
+
+  if (!S_ISDIR(buf.st_mode)) {
+    LOG(LOGS_ERR, "%s is not directory", path);
+    return 0;
+  }
+
+  return 1;
+#else
   struct stat buf;
 
   if (stat(path, &buf)) {
@@ -1298,6 +1373,7 @@ UTI_CheckDirPermissions(const char *path, mode_t perm, uid_t uid, gid_t gid)
   }
 
   return 1;
+#endif
 }
 
 /* ================================================== */
@@ -1305,6 +1381,18 @@ UTI_CheckDirPermissions(const char *path, mode_t perm, uid_t uid, gid_t gid)
 int
 UTI_CheckFilePermissions(const char *path, mode_t perm)
 {
+#ifdef _WIN32
+  struct _stat buf;
+
+  (void)perm;
+
+  if (_stat(path, &buf) < 0 || !S_ISREG(buf.st_mode)) {
+    /* Not considered an error */
+    return 1;
+  }
+
+  return 1;
+#else
   mode_t extra_perm;
   struct stat buf;
 
@@ -1321,6 +1409,7 @@ UTI_CheckFilePermissions(const char *path, mode_t perm)
   }
 
   return 1;
+#endif
 }
 
 /* ================================================== */
@@ -1402,7 +1491,11 @@ UTI_OpenFile(const char *basedir, const char *name, const char *suffix,
   }
 
 try_again:
+#ifdef _WIN32
+  fd = _open(path, flags | _O_BINARY, perm);
+#else
   fd = open(path, flags, perm);
+#endif
   if (fd < 0) {
     if (errno == EEXIST) {
       if (unlink(path) < 0) {
@@ -1424,10 +1517,18 @@ try_again:
 
   UTI_FdSetCloexec(fd);
 
+#ifdef _WIN32
+  file = _fdopen(fd, file_mode);
+#else
   file = fdopen(fd, file_mode);
+#endif
   if (!file) {
     LOG(severity, "Could not open %s : %s", path, strerror(errno));
+#ifdef _WIN32
+    _close(fd);
+#else
     close(fd);
+#endif
     return NULL;
   }
 
@@ -1450,10 +1551,18 @@ UTI_RenameTempFile(const char *basedir, const char *name,
   if (!join_path(basedir, name, new_suffix, new_path, sizeof (new_path), LOGS_ERR))
     goto error;
 
+#ifdef _WIN32
+  if (!MoveFileExA(old_path, new_path, MOVEFILE_REPLACE_EXISTING)) {
+    LOG(LOGS_ERR, "Could not replace %s with %s : error %lu",
+        new_path, old_path, (unsigned long)GetLastError());
+    goto error;
+  }
+#else
   if (rename(old_path, new_path) < 0) {
     LOG(LOGS_ERR, "Could not replace %s with %s : %s", new_path, old_path, strerror(errno));
     goto error;
   }
+#endif
 
   DEBUG_LOG("Renamed %s to %s", old_path, new_path);
 
@@ -1483,7 +1592,11 @@ UTI_RemoveFile(const char *basedir, const char *name, const char *suffix)
     return 0;
   }
 
+#ifdef _WIN32
+  if (remove(path) < 0) {
+#else
   if (unlink(path) < 0) {
+#endif
     LOG(LOGS_ERR, "Could not remove %s : %s", path, strerror(errno));
     return 0;
   }
@@ -1498,6 +1611,11 @@ UTI_RemoveFile(const char *basedir, const char *name, const char *suffix)
 void
 UTI_DropRoot(uid_t uid, gid_t gid)
 {
+#ifdef _WIN32
+  /* No privilege dropping on Windows */
+  (void)uid;
+  (void)gid;
+#else
   /* Drop supplementary groups */
   if (setgroups(0, NULL))
     LOG_FATAL("setgroups() failed : %s", strerror(errno));
@@ -1511,21 +1629,29 @@ UTI_DropRoot(uid_t uid, gid_t gid)
     LOG_FATAL("setuid(%u) failed : %s", uid, strerror(errno));
 
   DEBUG_LOG("Dropped root privileges: UID %u GID %u", uid, gid);
+#endif
 }
 
 /* ================================================== */
 
+#ifndef _WIN32
 #define DEV_URANDOM "/dev/urandom"
 
 static FILE *urandom_file = NULL;
+#endif
 
 void
 UTI_GetRandomBytesUrandom(void *buf, unsigned int len)
 {
+#ifdef _WIN32
+  if (BCryptGenRandom(NULL, (PUCHAR)buf, len, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+    LOG_FATAL("BCryptGenRandom() failed");
+#else
   if (!urandom_file)
     urandom_file = UTI_OpenFile(NULL, DEV_URANDOM, NULL, 'R', 0);
   if (fread(buf, 1, len, urandom_file) != len)
     LOG_FATAL("Can't read from %s", DEV_URANDOM);
+#endif
 }
 
 /* ================================================== */
@@ -1567,7 +1693,10 @@ get_random_bytes_getrandom(char *buf, unsigned int len)
 void
 UTI_GetRandomBytes(void *buf, unsigned int len)
 {
-#ifdef HAVE_ARC4RANDOM
+#ifdef _WIN32
+  if (BCryptGenRandom(NULL, (PUCHAR)buf, len, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+    LOG_FATAL("BCryptGenRandom() failed");
+#elif defined(HAVE_ARC4RANDOM)
   arc4random_buf(buf, len);
 #elif defined(HAVE_GETRANDOM)
   get_random_bytes_getrandom(buf, len);
@@ -1581,10 +1710,12 @@ UTI_GetRandomBytes(void *buf, unsigned int len)
 void
 UTI_ResetGetRandomFunctions(void)
 {
+#ifndef _WIN32
   if (urandom_file) {
     fclose(urandom_file);
     urandom_file = NULL;
   }
+#endif
 #ifdef HAVE_GETRANDOM
   getrandom_buf_available = 0;
 #endif

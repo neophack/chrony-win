@@ -29,7 +29,9 @@
 
 #include "sysincl.h"
 
+#ifndef _WIN32
 #include <syslog.h>
+#endif
 
 #include "conf.h"
 #include "logging.h"
@@ -88,8 +90,10 @@ LOG_Initialise(void)
 void
 LOG_Finalise(void)
 {
+#ifndef _WIN32
   if (system_log)
     closelog();
+#endif
 
   if (file_log && file_log != stderr)
     fclose(file_log);
@@ -108,6 +112,7 @@ LOG_Finalise(void)
 
 static void log_message(int fatal, LOG_Severity severity, const char *message)
 {
+#ifndef _WIN32
   if (system_log) {
     int priority;
     switch (severity) {
@@ -130,7 +135,9 @@ static void log_message(int fatal, LOG_Severity severity, const char *message)
         assert(0);
     }
     syslog(priority, fatal ? "Fatal error : %s" : "%s", message);
-  } else if (file_log) {
+  } else
+#endif
+  if (file_log) {
     fprintf(file_log, fatal ? "Fatal error : %s\n" : "%s\n", message);
   }
 }
@@ -245,8 +252,13 @@ LOG_OpenFileLog(const char *log_file)
 void
 LOG_OpenSystemLog(void)
 {
-  system_log = 1;
+#ifdef _WIN32
+  /* File-based logging only on Windows */
+  system_log = 0;
+#else
   openlog("chronyd", LOG_PID, LOG_DAEMON);
+  system_log = 1;
+#endif
 }
 
 /* ================================================== */
@@ -303,9 +315,13 @@ LOG_SetDebugPrefix(const char *prefix)
 void
 LOG_SetParentFd(int fd)
 {
+#ifdef _WIN32
+  (void)fd;
+#else
   parent_fd = fd;
   if (file_log == stderr)
     file_log = NULL;
+#endif
 }
 
 /* ================================================== */
@@ -313,10 +329,14 @@ LOG_SetParentFd(int fd)
 int
 LOG_NotifyParent(const char *message)
 {
+#ifdef _WIN32
+  return 1;
+#else
   if (parent_fd <= 0)
     return 1;
 
   return write(parent_fd, message, strlen(message) + 1) > 0;
+#endif
 }
 
 /* ================================================== */
@@ -324,9 +344,13 @@ LOG_NotifyParent(const char *message)
 void
 LOG_CloseParentFd()
 {
+#ifdef _WIN32
+  /* No-op on Windows */
+#else
   if (parent_fd > 0)
     close(parent_fd);
   parent_fd = -1;
+#endif
 }
 
 /* ================================================== */

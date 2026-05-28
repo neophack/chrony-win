@@ -44,6 +44,30 @@
 #include "ptp.h"
 #include "util.h"
 
+#ifdef _WIN32
+#include "compat_glob.h"
+
+/* WSARecvMsg and WSASendMsg function pointers */
+static LPFN_WSARECVMSG pfnWSARecvMsg = NULL;
+static LPFN_WSASENDMSG pfnWSASendMsg = NULL;
+
+static void init_wsa_functions(SOCKET s) {
+  GUID recvmsg_guid = WSAID_WSARECVMSG;
+  GUID sendmsg_guid = WSAID_WSASENDMSG;
+  DWORD bytes;
+  if (!pfnWSARecvMsg) {
+    WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER,
+             &recvmsg_guid, sizeof(recvmsg_guid),
+             &pfnWSARecvMsg, sizeof(pfnWSARecvMsg), &bytes, NULL, NULL);
+  }
+  if (!pfnWSASendMsg) {
+    WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER,
+             &sendmsg_guid, sizeof(sendmsg_guid),
+             &pfnWSASendMsg, sizeof(pfnWSASendMsg), &bytes, NULL, NULL);
+  }
+}
+#endif
+
 #define INVALID_SOCK_FD (-4)
 #define CMSG_BUF_SIZE 256
 
@@ -52,7 +76,9 @@ union sockaddr_all {
 #ifdef FEAT_IPV6
   struct sockaddr_in6 in6;
 #endif
+#ifndef _WIN32
   struct sockaddr_un un;
+#endif
   struct sockaddr sa;
 };
 
@@ -148,8 +174,10 @@ domain_to_string(int domain)
     case AF_INET6:
       return "IPv6";
 #endif
+#ifndef _WIN32
     case AF_UNIX:
       return "Unix";
+#endif
     case AF_UNSPEC:
       return "UNSPEC";
     default:
@@ -253,12 +281,21 @@ check_socket_flag(int sock_flag, int fd_flag, int fs_flag)
 static int
 set_socket_nonblock(int sock_fd)
 {
+#ifdef _WIN32
+  u_long mode = 1;
+  if (ioctlsocket(sock_fd, FIONBIO, &mode) != 0) {
+    DEBUG_LOG("Could not set non-blocking: %d", WSAGetLastError());
+    return 0;
+  }
+  return 1;
+#else
   if (fcntl(sock_fd, F_SETFL, O_NONBLOCK) < 0) {
     DEBUG_LOG("Could not set O_NONBLOCK : %s", strerror(errno));
     return 0;
   }
 
   return 1;
+#endif
 }
 
 /* ================================================== */
@@ -316,7 +353,11 @@ open_socket(int domain, int type, int flags)
   }
 
   if (!set_socket_flags(sock_fd, flags)) {
+#ifdef _WIN32
+    closesocket(sock_fd);
+#else
     close(sock_fd);
+#endif
     return INVALID_SOCK_FD;
   }
 
@@ -328,6 +369,55 @@ open_socket(int domain, int type, int flags)
 static int
 open_socket_pair(int domain, int type, int flags, int *other_fd)
 {
+#ifdef _WIN32
+  /* Windows: create a TCP loopback socketpair */
+  int listener, connector, acceptor;
+  struct sockaddr_in addr;
+  int addrlen = sizeof(addr);
+
+  listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (listener == INVALID_SOCKET) return INVALID_SOCK_FD;
+
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  addr.sin_port = 0;
+
+  if (bind(listener, (struct sockaddr *)&addr, sizeof(addr)) < 0 ||
+      listen(listener, 1) < 0 ||
+      getsockname(listener, (struct sockaddr *)&addr, &addrlen) < 0) {
+    closesocket(listener);
+    return INVALID_SOCK_FD;
+  }
+
+  connector = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (connector == INVALID_SOCKET) {
+    closesocket(listener);
+    return INVALID_SOCK_FD;
+  }
+
+  if (connect(connector, (struct sockaddr *)&addr, addrlen) < 0) {
+    closesocket(connector);
+    closesocket(listener);
+    return INVALID_SOCK_FD;
+  }
+
+  acceptor = accept(listener, NULL, NULL);
+  closesocket(listener);
+  if (acceptor == INVALID_SOCKET) {
+    closesocket(connector);
+    return INVALID_SOCK_FD;
+  }
+
+  if (!set_socket_flags(connector, flags) || !set_socket_flags(acceptor, flags)) {
+    closesocket(connector);
+    closesocket(acceptor);
+    return INVALID_SOCK_FD;
+  }
+
+  *other_fd = acceptor;
+  return connector;
+#else
   int sock_fds[2];
 
   if (socketpair(domain, type | get_open_flags(flags), 0, sock_fds) < 0) {
@@ -345,6 +435,7 @@ open_socket_pair(int domain, int type, int flags, int *other_fd)
   *other_fd = sock_fds[1];
 
   return sock_fds[0];
+#endif
 }
 
 /* ================================================== */
@@ -517,10 +608,21 @@ connect_ip_address(int sock_fd, IPSockAddr *addr)
   if (saddr_len == 0)
     return 0;
 
-  if (connect(sock_fd, &saddr.sa, saddr_len) < 0 && errno != EINPROGRESS) {
-    DEBUG_LOG("Could not connect socket to %s : %s",
-              UTI_IPSockAddrToString(addr), strerror(errno));
-    return 0;
+  if (connect(sock_fd, &saddr.sa, saddr_len) < 0) {
+#ifdef _WIN32
+    int err = WSAGetLastError();
+    if (err != WSAEINPROGRESS && err != WSAEWOULDBLOCK) {
+      DEBUG_LOG("Could not connect socket to %s : %d",
+                UTI_IPSockAddrToString(addr), err);
+      return 0;
+    }
+#else
+    if (errno != EINPROGRESS) {
+      DEBUG_LOG("Could not connect socket to %s : %s",
+                UTI_IPSockAddrToString(addr), strerror(errno));
+      return 0;
+    }
+#endif
   }
 
   return 1;
@@ -602,6 +704,8 @@ error:
 }
 
 /* ================================================== */
+
+#ifndef _WIN32
 
 static socklen_t
 set_unix_sockaddr(struct sockaddr_un *sa, const char *addr)
@@ -714,6 +818,8 @@ open_unix_socket_pair(int type, int flags, int *other_fd)
 
   return sock_fd;
 }
+
+#endif /* !_WIN32 */
 
 /* ================================================== */
 
@@ -871,7 +977,10 @@ static int
 process_header(struct msghdr *msg, int msg_length, int sock_fd, int flags,
                SCK_Message *message)
 {
-  int r = 1, path_len, max_path_len;
+  int r = 1;
+#ifndef _WIN32
+  int path_len, max_path_len;
+#endif
   struct cmsghdr *cmsg;
 
   init_message_addresses(message, SCK_ADDR_UNSPEC);
@@ -887,6 +996,7 @@ process_header(struct msghdr *msg, int msg_length, int sock_fd, int flags,
         SCK_SockaddrToIPSockAddr(msg->msg_name, msg->msg_namelen, &message->remote_addr.ip);
         break;
       case AF_UNIX:
+#ifndef _WIN32
         /* Make sure the path is terminated by '\0' */
         max_path_len = sizeof (((struct sockaddr_un *)msg->msg_name)->sun_path);
         path_len = strnlen(((struct sockaddr_un *)msg->msg_name)->sun_path, max_path_len);
@@ -897,6 +1007,10 @@ process_header(struct msghdr *msg, int msg_length, int sock_fd, int flags,
         }
         init_message_addresses(message, SCK_ADDR_UNIX);
         message->remote_addr.path = ((struct sockaddr_un *)msg->msg_name)->sun_path;
+#else
+        DEBUG_LOG("AF_UNIX not supported on Windows");
+        r = 0;
+#endif
         break;
       default:
         DEBUG_LOG("Unexpected address");
@@ -1022,6 +1136,7 @@ process_header(struct msghdr *msg, int msg_length, int sock_fd, int flags,
       }
     }
 #endif
+#ifndef _WIN32
     else if (match_cmsg(cmsg, SOL_SOCKET, SCM_RIGHTS, 0)) {
       if (!(flags & SCK_FLAG_MSG_DESCRIPTOR) || cmsg->cmsg_len != CMSG_LEN(sizeof (int))) {
         int i, fd;
@@ -1036,6 +1151,7 @@ process_header(struct msghdr *msg, int msg_length, int sock_fd, int flags,
         memcpy(&message->descriptor, CMSG_DATA(cmsg), sizeof (message->descriptor));
       }
     }
+#endif
     else {
       DEBUG_LOG("Unexpected control message level=%d type=%d len=%d",
                 cmsg->cmsg_level, cmsg->cmsg_type, (int)cmsg->cmsg_len);
@@ -1043,7 +1159,11 @@ process_header(struct msghdr *msg, int msg_length, int sock_fd, int flags,
   }
 
   if (!r && message->descriptor != INVALID_SOCK_FD)
+#ifdef _WIN32
+    closesocket(message->descriptor);
+#else
     close(message->descriptor);
+#endif
 
   return r;
 }
@@ -1084,6 +1204,50 @@ receive_messages(int sock_fd, int flags, int max_messages, int *num_messages)
   ret = recvmmsg(sock_fd, hdr, n, recv_flags, NULL);
   if (ret >= 0)
     n = ret;
+#elif defined(_WIN32)
+  n = 1;
+  if (pfnWSARecvMsg) {
+    WSAMSG wsamsg;
+    WSABUF wsabuf;
+    DWORD bytesReceived = 0;
+
+    wsabuf.buf = (char *)hdr[0].msg_hdr.msg_iov[0].iov_base;
+    wsabuf.len = (ULONG)hdr[0].msg_hdr.msg_iov[0].iov_len;
+
+    wsamsg.name = (LPSOCKADDR)hdr[0].msg_hdr.msg_name;
+    wsamsg.namelen = hdr[0].msg_hdr.msg_namelen;
+    wsamsg.lpBuffers = &wsabuf;
+    wsamsg.dwBufferCount = 1;
+    wsamsg.Control.buf = (char *)hdr[0].msg_hdr.msg_control;
+    wsamsg.Control.len = (ULONG)hdr[0].msg_hdr.msg_controllen;
+    wsamsg.dwFlags = recv_flags;
+
+    ret = pfnWSARecvMsg(sock_fd, &wsamsg, &bytesReceived, NULL, NULL);
+    if (ret == 0) {
+      ret = (int)bytesReceived;
+      hdr[0].msg_len = ret;
+      hdr[0].msg_hdr.msg_namelen = wsamsg.namelen;
+      hdr[0].msg_hdr.msg_controllen = wsamsg.Control.len;
+      hdr[0].msg_hdr.msg_flags = (int)wsamsg.dwFlags;
+    } else {
+      ret = -1;
+    }
+  } else {
+    /* Fallback to recvfrom when WSARecvMsg is not available */
+    int fromlen = hdr[0].msg_hdr.msg_namelen;
+    ret = recvfrom(sock_fd,
+                   (char *)hdr[0].msg_hdr.msg_iov[0].iov_base,
+                   (int)hdr[0].msg_hdr.msg_iov[0].iov_len,
+                   recv_flags,
+                   (struct sockaddr *)hdr[0].msg_hdr.msg_name,
+                   &fromlen);
+    if (ret >= 0) {
+      hdr[0].msg_len = ret;
+      hdr[0].msg_hdr.msg_namelen = fromlen;
+      hdr[0].msg_hdr.msg_controllen = 0;
+      hdr[0].msg_hdr.msg_flags = 0;
+    }
+  }
 #else
   n = 1;
   ret = recvmsg(sock_fd, &hdr[0].msg_hdr, recv_flags);
@@ -1166,16 +1330,21 @@ send_message(int sock_fd, SCK_Message *message, int flags)
                                            (struct sockaddr *)&saddr, sizeof (saddr));
       break;
     case SCK_ADDR_UNIX:
+#ifndef _WIN32
       saddr_len = set_unix_sockaddr(&saddr.un, message->remote_addr.path);
       if (saddr_len == 0)
         return 0;
+#else
+      DEBUG_LOG("AF_UNIX not supported on Windows");
+      return 0;
+#endif
       break;
     default:
       assert(0);
   }
 
   if (saddr_len) {
-    msg.msg_name = &saddr.un;
+    msg.msg_name = &saddr;
     msg.msg_namelen = saddr_len;
   } else {
     msg.msg_name = NULL;
@@ -1253,6 +1422,7 @@ send_message(int sock_fd, SCK_Message *message, int flags)
   }
 #endif
 
+#ifndef _WIN32
   if (flags & SCK_FLAG_MSG_DESCRIPTOR) {
     int *fd;
 
@@ -1262,15 +1432,54 @@ send_message(int sock_fd, SCK_Message *message, int flags)
 
     *fd = message->descriptor;
   }
+#endif
 
   /* This is apparently required on some systems */
   if (msg.msg_controllen == 0)
     msg.msg_control = NULL;
 
+#ifdef _WIN32
+  if (pfnWSASendMsg && msg.msg_control) {
+    WSAMSG wsamsg;
+    WSABUF wsabuf;
+    DWORD bytesSent = 0;
+
+    wsabuf.buf = (char *)iov.iov_base;
+    wsabuf.len = (ULONG)iov.iov_len;
+
+    wsamsg.name = msg.msg_name ? (LPSOCKADDR)msg.msg_name : NULL;
+    wsamsg.namelen = msg.msg_namelen;
+    wsamsg.lpBuffers = &wsabuf;
+    wsamsg.dwBufferCount = 1;
+    wsamsg.Control.buf = (char *)msg.msg_control;
+    wsamsg.Control.len = (ULONG)msg.msg_controllen;
+    wsamsg.dwFlags = 0;
+
+    if (pfnWSASendMsg(sock_fd, &wsamsg, 0, &bytesSent, NULL, NULL) != 0) {
+      log_message(sock_fd, -1, message, "Could not send",
+                  strerror(WSAGetLastError()));
+      return 0;
+    }
+  } else {
+    /* Fallback to sendto when WSASendMsg is not available or no control data */
+    int r;
+    if (msg.msg_name)
+      r = sendto(sock_fd, (const char *)iov.iov_base, (int)iov.iov_len, 0,
+                 (struct sockaddr *)msg.msg_name, msg.msg_namelen);
+    else
+      r = send(sock_fd, (const char *)iov.iov_base, (int)iov.iov_len, 0);
+    if (r < 0) {
+      log_message(sock_fd, -1, message, "Could not send",
+                  strerror(WSAGetLastError()));
+      return 0;
+    }
+  }
+#else
   if (sendmsg(sock_fd, &msg, 0) < 0) {
     log_message(sock_fd, -1, message, "Could not send", strerror(errno));
     return 0;
   }
+#endif
 
   log_message(sock_fd, -1, message, "Sent", NULL);
 
@@ -1343,6 +1552,17 @@ SCK_Initialise(int family)
 #ifdef SOCK_NONBLOCK
   if (check_socket_flag(SOCK_NONBLOCK, 0, O_NONBLOCK))
     supported_socket_flags |= SOCK_NONBLOCK;
+#endif
+
+#ifdef _WIN32
+  /* Initialize WSARecvMsg/WSASendMsg function pointers using a temporary socket */
+  {
+    SOCKET tmp = socket(AF_INET, SOCK_DGRAM, 0);
+    if (tmp != INVALID_SOCKET) {
+      init_wsa_functions(tmp);
+      closesocket(tmp);
+    }
+  }
 #endif
 
   for (fd = first_reusable_fd; fd < first_reusable_fd + reusable_fds; fd++)
@@ -1467,6 +1687,7 @@ SCK_OpenTcpSocket(IPSockAddr *remote_addr, IPSockAddr *local_addr, const char *i
 
 /* ================================================== */
 
+#ifndef _WIN32
 int
 SCK_OpenUnixDatagramSocket(const char *remote_addr, const char *local_addr, int flags)
 {
@@ -1499,6 +1720,28 @@ SCK_OpenUnixSocketPair(int flags, int *other_fd)
 
   return sock_fd;
 }
+#else /* _WIN32 */
+int
+SCK_OpenUnixDatagramSocket(const char *remote_addr, const char *local_addr, int flags)
+{
+  LOG(LOGS_WARN, "Unix domain sockets not supported on Windows");
+  return INVALID_SOCK_FD;
+}
+
+int
+SCK_OpenUnixStreamSocket(const char *remote_addr, const char *local_addr, int flags)
+{
+  LOG(LOGS_WARN, "Unix domain sockets not supported on Windows");
+  return INVALID_SOCK_FD;
+}
+
+int
+SCK_OpenUnixSocketPair(int flags, int *other_fd)
+{
+  LOG(LOGS_WARN, "Unix domain sockets not supported on Windows");
+  return INVALID_SOCK_FD;
+}
+#endif /* _WIN32 */
 
 /* ================================================== */
 
@@ -1516,7 +1759,11 @@ SCK_CloseReusableSockets(void)
   int fd;
 
   for (fd = first_reusable_fd; fd < first_reusable_fd + reusable_fds; fd++)
+#ifdef _WIN32
+    closesocket(fd);
+#else
     close(fd);
+#endif
   reusable_fds = 0;
   first_reusable_fd = 0;
 }
@@ -1526,7 +1773,7 @@ SCK_CloseReusableSockets(void)
 int
 SCK_SetIntOption(int sock_fd, int level, int name, int value)
 {
-  if (setsockopt(sock_fd, level, name, &value, sizeof (value)) < 0) {
+  if (setsockopt(sock_fd, level, name, (const char *)&value, sizeof (value)) < 0) {
     DEBUG_LOG("setsockopt() failed fd=%d level=%d name=%d value=%d : %s",
               sock_fd, level, name, value, strerror(errno));
     return 0;
@@ -1542,7 +1789,7 @@ SCK_GetIntOption(int sock_fd, int level, int name, int *value)
 {
   socklen_t len = sizeof (*value);
 
-  if (getsockopt(sock_fd, level, name, value, &len) < 0) {
+  if (getsockopt(sock_fd, level, name, (char *)value, &len) < 0) {
     DEBUG_LOG("getsockopt() failed fd=%d level=%d name=%d : %s",
               sock_fd, level, name, strerror(errno));
     return 0;
@@ -1604,7 +1851,11 @@ SCK_AcceptConnection(int sock_fd, IPSockAddr *remote_addr)
   }
 
   if (!UTI_FdSetCloexec(conn_fd) || !set_socket_nonblock(conn_fd)) {
+#ifdef _WIN32
+    closesocket(conn_fd);
+#else
     close(conn_fd);
+#endif
     return INVALID_SOCK_FD;
   }
 
@@ -1716,6 +1967,7 @@ SCK_SendMessage(int sock_fd, SCK_Message *message, int flags)
 int
 SCK_RemoveSocket(int sock_fd)
 {
+#ifndef _WIN32
   union sockaddr_all saddr;
   socklen_t saddr_len;
 
@@ -1736,6 +1988,10 @@ SCK_RemoveSocket(int sock_fd)
   }
 
   return 1;
+#else
+  /* Unix domain sockets not supported on Windows */
+  return 0;
+#endif
 }
 
 /* ================================================== */
@@ -1747,7 +2003,11 @@ SCK_CloseSocket(int sock_fd)
   if (SCK_IsReusable(sock_fd))
     return;
 
+#ifdef _WIN32
+  closesocket(sock_fd);
+#else
   close(sock_fd);
+#endif
 }
 
 /* ================================================== */
