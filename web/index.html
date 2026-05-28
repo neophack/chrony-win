@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>chronyw</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+<!-- Sidebar -->
+<nav class="sidebar">
+    <button class="sidebar-icon active" data-tab="dashboard" data-tooltip="Dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+    </button>
+    <button class="sidebar-icon" data-tab="sources" data-tooltip="Sources">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        </svg>
+    </button>
+    <button class="sidebar-icon" data-tab="stats" data-tooltip="Statistics">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/>
+            <line x1="6" y1="20" x2="6" y2="14"/>
+        </svg>
+    </button>
+    <button class="sidebar-icon" data-tab="clients" data-tooltip="Clients">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+    </button>
+    <button class="sidebar-icon" data-tab="access" data-tooltip="Access Control">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+    </button>
+    <button class="sidebar-icon" data-tab="admin" data-tooltip="Administration">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+    </button>
+    <button class="sidebar-icon" data-tab="terminal" data-tooltip="Terminal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+        </svg>
+    </button>
+</nav>
+
+<!-- Main Area -->
+<div class="main-area">
+<div class="content">
+
+<!-- ============================================================ -->
+<!-- TAB: Dashboard                                                 -->
+<!-- ============================================================ -->
+<div id="tab-dashboard" class="tab-panel active">
+
+    <div class="metric-row" id="dash-metrics">
+        <div class="metric-card">
+            <div class="metric-icon blue">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+            </div>
+            <div class="metric-info">
+                <div class="metric-label">Stratum</div>
+                <div class="metric-value" id="m-stratum">--</div>
+            </div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-icon teal">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <div class="metric-info">
+                <div class="metric-label">System Offset</div>
+                <div class="metric-value" id="m-offset">--</div>
+            </div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-icon orange">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
+            </div>
+            <div class="metric-info">
+                <div class="metric-label">Root Delay</div>
+                <div class="metric-value" id="m-rootdelay">--</div>
+            </div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-icon green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            </div>
+            <div class="metric-info">
+                <div class="metric-label">Frequency</div>
+                <div class="metric-value" id="m-freq">--</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-grid">
+        <div class="card">
+            <div class="card-header">
+                <span>Tracking</span>
+                <span class="chrony-status-badge" id="dash-leap-badge">--</span>
+            </div>
+            <div class="card-body card-body-table">
+                <table class="data-table" id="tracking-table">
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Activity</div>
+            <div class="card-body" id="activity-body">
+                <div class="chrony-overview-grid" id="activity-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Smoothing</div>
+        <div class="card-body" id="smoothing-body">
+            <span style="color:var(--text-muted)">Loading...</span>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB: Sources                                                   -->
+<!-- ============================================================ -->
+<div id="tab-sources" class="tab-panel">
+
+    <div class="action-bar">
+        <button class="btn btn-primary btn-sm" onclick="showAddSourceModal()">Add Source</button>
+        <button class="btn btn-sm" onclick="execAction('online')">Online</button>
+        <button class="btn btn-sm" onclick="execAction('offline')">Offline</button>
+        <button class="btn btn-sm" onclick="execAction('onoffline')">OnOffline</button>
+        <button class="btn btn-sm" onclick="execAction('refresh')">Refresh IPs</button>
+        <button class="btn btn-sm" onclick="refreshSources()">Reload</button>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span>NTP Sources</span>
+            <span class="card-header-badge" id="sources-count">0</span>
+        </div>
+        <div class="card-body card-body-table" style="max-height:400px; overflow-y:auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>M</th><th>S</th><th>Name</th><th>Stratum</th>
+                        <th>Poll</th><th>Reach</th><th>LastRx</th>
+                        <th>Offset</th><th>Error</th>
+                    </tr>
+                </thead>
+                <tbody id="sources-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" id="ntpdata-card" style="display:none;">
+        <div class="card-header">
+            <span>NTP Data: <span id="ntpdata-name"></span></span>
+            <button class="btn btn-sm" onclick="document.getElementById('ntpdata-card').style.display='none'">Close</button>
+        </div>
+        <div class="card-body" id="ntpdata-body">
+            <pre class="log-output" id="ntpdata-output"></pre>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Select Data</div>
+        <div class="card-body" id="selectdata-body">
+            <pre class="log-output" id="selectdata-output">Loading...</pre>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB: Statistics                                                 -->
+<!-- ============================================================ -->
+<div id="tab-stats" class="tab-panel">
+
+    <div class="card">
+        <div class="card-header">Source Statistics</div>
+        <div class="card-body card-body-table" style="max-height:400px; overflow-y:auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Name</th><th>NP</th><th>NR</th><th>Span</th>
+                        <th>Frequency</th><th>Freq Skew</th>
+                        <th>Offset</th><th>Std Dev</th>
+                    </tr>
+                </thead>
+                <tbody id="sourcestats-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card-grid">
+        <div class="card">
+            <div class="card-header">Server Statistics</div>
+            <div class="card-body" id="serverstats-body">
+                <pre class="log-output" id="serverstats-output">Loading...</pre>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Authentication Data</div>
+            <div class="card-body" id="authdata-body">
+                <pre class="log-output" id="authdata-output">Loading...</pre>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">RTC Data</div>
+        <div class="card-body" id="rtcdata-body">
+            <pre class="log-output" id="rtcdata-output">Loading...</pre>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB: Clients                                                   -->
+<!-- ============================================================ -->
+<div id="tab-clients" class="tab-panel">
+
+    <div class="action-bar">
+        <button class="btn btn-sm" onclick="refreshClients()">Refresh</button>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Connected Clients</div>
+        <div class="card-body card-body-table" style="max-height:600px; overflow-y:auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Hostname</th><th>NTP</th><th>Drop</th>
+                        <th>Int</th><th>IntL</th><th>Last</th>
+                        <th>Cmd</th><th>Drop</th><th>Int</th><th>Last</th>
+                    </tr>
+                </thead>
+                <tbody id="clients-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB: Access Control                                            -->
+<!-- ============================================================ -->
+<div id="tab-access" class="tab-panel">
+
+    <div class="card-grid">
+        <div class="card">
+            <div class="card-header">NTP Access Control</div>
+            <div class="card-body">
+                <div class="inline-form" style="margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>Action</label>
+                        <select id="ntp-acl-action">
+                            <option value="allow">Allow</option>
+                            <option value="allow all">Allow All</option>
+                            <option value="deny">Deny</option>
+                            <option value="deny all">Deny All</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Subnet (optional)</label>
+                        <input type="text" id="ntp-acl-subnet" placeholder="e.g. 192.168.1.0/24">
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="applyAcl('ntp')">Apply</button>
+                </div>
+                <div class="inline-form">
+                    <div class="form-group">
+                        <label>Check Address</label>
+                        <input type="text" id="ntp-accheck-addr" placeholder="e.g. 192.168.1.100">
+                    </div>
+                    <button class="btn btn-sm" onclick="checkAccess('ntp')">Check</button>
+                </div>
+                <pre class="log-output" id="ntp-acl-result" style="margin-top:10px; min-height:40px;"></pre>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">CMD Access Control</div>
+            <div class="card-body">
+                <div class="inline-form" style="margin-bottom:10px;">
+                    <div class="form-group">
+                        <label>Action</label>
+                        <select id="cmd-acl-action">
+                            <option value="cmdallow">Allow</option>
+                            <option value="cmdallow all">Allow All</option>
+                            <option value="cmddeny">Deny</option>
+                            <option value="cmddeny all">Deny All</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Subnet (optional)</label>
+                        <input type="text" id="cmd-acl-subnet" placeholder="e.g. 192.168.1.0/24">
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="applyAcl('cmd')">Apply</button>
+                </div>
+                <div class="inline-form">
+                    <div class="form-group">
+                        <label>Check Address</label>
+                        <input type="text" id="cmd-accheck-addr" placeholder="e.g. 192.168.1.100">
+                    </div>
+                    <button class="btn btn-sm" onclick="checkAccess('cmd')">Check</button>
+                </div>
+                <pre class="log-output" id="cmd-acl-result" style="margin-top:10px; min-height:40px;"></pre>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB: Administration                                            -->
+<!-- ============================================================ -->
+<div id="tab-admin" class="tab-panel">
+
+    <div class="card">
+        <div class="card-header">Quick Actions</div>
+        <div class="card-body">
+            <div class="admin-grid">
+                <div class="admin-action" onclick="execAction('makestep')">
+                    <div class="admin-action-icon">&#x23F1;</div>
+                    <div class="admin-action-label">Make Step</div>
+                    <div class="admin-action-desc">Force clock step</div>
+                </div>
+                <div class="admin-action" onclick="execAction('reselect')">
+                    <div class="admin-action-icon">&#x1F504;</div>
+                    <div class="admin-action-label">Reselect</div>
+                    <div class="admin-action-desc">Reselect sync source</div>
+                </div>
+                <div class="admin-action" onclick="execAction('cyclelogs')">
+                    <div class="admin-action-icon">&#x1F4C4;</div>
+                    <div class="admin-action-label">Cycle Logs</div>
+                    <div class="admin-action-desc">Reopen log files</div>
+                </div>
+                <div class="admin-action" onclick="execAction('dump')">
+                    <div class="admin-action-icon">&#x1F4BE;</div>
+                    <div class="admin-action-label">Dump</div>
+                    <div class="admin-action-desc">Dump measurements</div>
+                </div>
+                <div class="admin-action" onclick="execAction('rekey')">
+                    <div class="admin-action-icon">&#x1F511;</div>
+                    <div class="admin-action-label">Rekey</div>
+                    <div class="admin-action-desc">Re-read keys</div>
+                </div>
+                <div class="admin-action" onclick="execAction('reload sources')">
+                    <div class="admin-action-icon">&#x1F503;</div>
+                    <div class="admin-action-label">Reload Sources</div>
+                    <div class="admin-action-desc">Re-read *.sources files</div>
+                </div>
+                <div class="admin-action" onclick="execAction('reset sources')">
+                    <div class="admin-action-icon">&#x1F5D1;</div>
+                    <div class="admin-action-label">Reset Sources</div>
+                    <div class="admin-action-desc">Drop all measurements</div>
+                </div>
+                <div class="admin-action" onclick="execAction('trimrtc')">
+                    <div class="admin-action-icon">&#x23F0;</div>
+                    <div class="admin-action-label">Trim RTC</div>
+                    <div class="admin-action-desc">Correct RTC</div>
+                </div>
+                <div class="admin-action" onclick="execAction('writertc')">
+                    <div class="admin-action-icon">&#x1F4DD;</div>
+                    <div class="admin-action-label">Write RTC</div>
+                    <div class="admin-action-desc">Save RTC parameters</div>
+                </div>
+                <div class="admin-action danger" onclick="confirmAction('shutdown', 'Shut down chronyd?')">
+                    <div class="admin-action-icon">&#x23FB;</div>
+                    <div class="admin-action-label">Shutdown</div>
+                    <div class="admin-action-desc">Stop chronyd daemon</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-grid">
+        <div class="card">
+            <div class="card-header">Source Parameters</div>
+            <div class="card-body">
+                <div class="form-group">
+                    <label>Source Address</label>
+                    <input type="text" id="param-addr" placeholder="e.g. ntp.example.com">
+                </div>
+                <div class="inline-form" style="margin-bottom:10px;">
+                    <div class="form-group" style="max-width:140px;">
+                        <label>Parameter</label>
+                        <select id="param-name">
+                            <option value="minpoll">minpoll</option>
+                            <option value="maxpoll">maxpoll</option>
+                            <option value="minstratum">minstratum</option>
+                            <option value="polltarget">polltarget</option>
+                            <option value="maxdelay">maxdelay</option>
+                            <option value="maxdelayratio">maxdelayratio</option>
+                            <option value="maxdelaydevratio">maxdelaydevratio</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="max-width:100px;">
+                        <label>Value</label>
+                        <input type="text" id="param-value" placeholder="value">
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="setSourceParam()">Set</button>
+                </div>
+                <div class="form-group">
+                    <label>Select Options</label>
+                    <div class="inline-form">
+                        <input type="text" id="selectopts-addr" placeholder="address">
+                        <input type="text" id="selectopts-opts" placeholder="+/-option">
+                        <button class="btn btn-sm" onclick="setSelectOpts()">Apply</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Manual Time</div>
+            <div class="card-body">
+                <div class="inline-form" style="margin-bottom:10px;">
+                    <button class="btn btn-sm" onclick="execAction('manual on')">Enable</button>
+                    <button class="btn btn-sm" onclick="execAction('manual off')">Disable</button>
+                    <button class="btn btn-sm" onclick="execAction('manual reset')">Reset</button>
+                    <button class="btn btn-sm" onclick="refreshManualList()">List</button>
+                </div>
+                <div class="form-group">
+                    <label>Set Time (e.g. "2024-01-15 12:30:00")</label>
+                    <div class="inline-form">
+                        <input type="text" id="manual-time" placeholder="YYYY-MM-DD HH:MM:SS">
+                        <button class="btn btn-primary btn-sm" onclick="setManualTime()">Set</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Delete Entry (index)</label>
+                    <div class="inline-form">
+                        <input type="number" id="manual-del-idx" placeholder="0" style="max-width:80px;">
+                        <button class="btn btn-danger btn-sm" onclick="deleteManualEntry()">Delete</button>
+                    </div>
+                </div>
+                <pre class="log-output" id="manual-output" style="margin-top:10px; min-height:40px;"></pre>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Local Reference</div>
+            <div class="card-body">
+                <div class="inline-form" style="margin-bottom:10px;">
+                    <div class="form-group" style="max-width:100px;">
+                        <label>Stratum</label>
+                        <input type="number" id="local-stratum" value="10" min="1" max="15">
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="setLocal()">Enable</button>
+                    <button class="btn btn-sm" onclick="execAction('local off')">Disable</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Burst / Smoothing</div>
+            <div class="card-body">
+                <div class="inline-form" style="margin-bottom:10px;">
+                    <div class="form-group" style="max-width:80px;">
+                        <label>Good</label>
+                        <input type="number" id="burst-good" value="5" min="1">
+                    </div>
+                    <div class="form-group" style="max-width:80px;">
+                        <label>Max</label>
+                        <input type="number" id="burst-max" value="10" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label>Address (optional)</label>
+                        <input type="text" id="burst-addr" placeholder="address or mask/addr">
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="doBurst()">Burst</button>
+                </div>
+                <div class="inline-form" style="margin-bottom:10px;">
+                    <div class="form-group" style="max-width:140px;">
+                        <label>Reselect Distance</label>
+                        <input type="text" id="reselectdist-val" placeholder="seconds">
+                    </div>
+                    <button class="btn btn-sm" onclick="setReselectDist()">Set</button>
+                </div>
+                <div class="inline-form">
+                    <button class="btn btn-sm" onclick="execAction('smoothtime reset')">Smooth Reset</button>
+                    <button class="btn btn-sm" onclick="execAction('smoothtime activate')">Smooth Activate</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Action Result</div>
+        <div class="card-body">
+            <pre class="log-output" id="admin-result" style="min-height:40px;"></pre>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB: Terminal                                                  -->
+<!-- ============================================================ -->
+<div id="tab-terminal" class="tab-panel" style="display:none; height:100%; flex-direction:column;">
+
+    <div class="card" style="flex:1; display:flex; flex-direction:column; margin-bottom:0;">
+        <div class="card-header">
+            <span>chronyc Terminal</span>
+            <button class="btn btn-sm" onclick="clearTerminal()">Clear</button>
+        </div>
+        <div class="card-body" style="flex:1; display:flex; flex-direction:column; overflow:hidden; padding:0;">
+            <div class="terminal-output" id="terminal-output" style="flex:1; min-height:0; max-height:none;"></div>
+        </div>
+        <div class="terminal-input-row">
+            <span class="terminal-prompt">chronyc&gt;</span>
+            <input type="text" id="terminal-input" placeholder="Enter chronyc command..." autocomplete="off">
+            <button class="btn btn-primary btn-sm" onclick="terminalExec()">Run</button>
+        </div>
+    </div>
+</div>
+
+</div><!-- .content -->
+
+<!-- Status Bar -->
+<div class="statusbar">
+    <span style="font-weight:600;">chronyw</span>
+    <span class="status-dot" id="status-dot"></span>
+    <span id="status-text">Connecting...</span>
+    <span style="flex:1"></span>
+    <label class="checkbox-label" style="color:#fff;">
+        <input type="checkbox" id="auto-refresh-cb" checked> Auto-refresh
+    </label>
+    <span id="status-time" style="font-family:var(--mono);"></span>
+</div>
+
+</div><!-- .main-area -->
+</div><!-- .app -->
+
+<!-- ============================================================ -->
+<!-- Modal: Add Source                                              -->
+<!-- ============================================================ -->
+<div class="modal" id="modal-add-source">
+    <div class="modal-overlay" onclick="closeModal('modal-add-source')"></div>
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <span class="modal-title">Add NTP Source</span>
+            <button class="modal-close" onclick="closeModal('modal-add-source')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Type</label>
+                <select id="add-src-type">
+                    <option value="server">Server</option>
+                    <option value="pool">Pool</option>
+                    <option value="peer">Peer</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Address</label>
+                <input type="text" id="add-src-addr" placeholder="e.g. pool.ntp.org">
+            </div>
+            <div class="form-group">
+                <label>Options (optional)</label>
+                <input type="text" id="add-src-opts" placeholder="e.g. iburst maxpoll 10">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('modal-add-source')">Cancel</button>
+            <button class="btn btn-primary" onclick="addSource()">Add</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Modal: Confirm                                                -->
+<!-- ============================================================ -->
+<div class="modal" id="modal-confirm">
+    <div class="modal-overlay" onclick="closeModal('modal-confirm')"></div>
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <span class="modal-title">Confirm Action</span>
+            <button class="modal-close" onclick="closeModal('modal-confirm')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p id="confirm-message">Are you sure?</p>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('modal-confirm')">Cancel</button>
+            <button class="btn btn-danger" id="confirm-btn" onclick="">Confirm</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Modal: Delete Source                                           -->
+<!-- ============================================================ -->
+<div class="modal" id="modal-delete-source">
+    <div class="modal-overlay" onclick="closeModal('modal-delete-source')"></div>
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <span class="modal-title">Delete Source</span>
+            <button class="modal-close" onclick="closeModal('modal-delete-source')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Source Address</label>
+                <input type="text" id="del-src-addr" placeholder="e.g. ntp.example.com">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('modal-delete-source')">Cancel</button>
+            <button class="btn btn-danger" onclick="deleteSource()">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toasts"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

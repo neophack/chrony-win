@@ -72,6 +72,8 @@ if defined TARGET (
   call :build_target chronyd
   if errorlevel 1 exit /b %errorlevel%
   call :build_target chronyc
+  if errorlevel 1 exit /b %errorlevel%
+  call :build_target chronyw
 )
 if errorlevel 1 exit /b %errorlevel%
 

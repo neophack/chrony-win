@@ -145,3 +145,20 @@ target_compile_definitions(chronyc PRIVATE
     FD_SETSIZE=1024
 )
 target_link_libraries(chronyc PRIVATE ${WIN_LIBRARIES})
+
+# ---------------------------------------------------------------------------
+# chronyw (web interface)
+# ---------------------------------------------------------------------------
+set(CHRONYW_SOURCES
+    chronyw.c
+    third_party/mongoose/mongoose.c
+)
+
+add_executable(chronyw ${CHRONYW_SOURCES})
+target_include_directories(chronyw PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_definitions(chronyw PRIVATE
+    _CRT_SECURE_NO_WARNINGS
+    NOMINMAX
+    MG_ENABLE_PACKED_FS=0
+)
+target_link_libraries(chronyw PRIVATE ws2_32)
