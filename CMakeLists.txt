@@ -149,9 +149,25 @@ target_link_libraries(chronyc PRIVATE ${WIN_LIBRARIES})
 # ---------------------------------------------------------------------------
 # chronyw (web interface)
 # ---------------------------------------------------------------------------
+
+# Pack web files into C source
+set(PACKED_FS_C ${CMAKE_BINARY_DIR}/packed_fs.c)
+set(WEB_FILES
+    ${CMAKE_SOURCE_DIR}/web/index.html
+    ${CMAKE_SOURCE_DIR}/web/style.css
+    ${CMAKE_SOURCE_DIR}/web/app.js
+)
+add_custom_command(
+    OUTPUT ${PACKED_FS_C}
+    COMMAND ${CMAKE_COMMAND} -E env python ${CMAKE_SOURCE_DIR}/pack_web.py ${PACKED_FS_C}
+    DEPENDS ${WEB_FILES} ${CMAKE_SOURCE_DIR}/pack_web.py
+    COMMENT "Packing web files into packed_fs.c"
+)
+
 set(CHRONYW_SOURCES
     chronyw.c
     third_party/mongoose/mongoose.c
+    ${PACKED_FS_C}
 )
 
 add_executable(chronyw ${CHRONYW_SOURCES})
@@ -159,6 +175,6 @@ target_include_directories(chronyw PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_definitions(chronyw PRIVATE
     _CRT_SECURE_NO_WARNINGS
     NOMINMAX
-    MG_ENABLE_PACKED_FS=0
+    MG_ENABLE_PACKED_FS=1
 )
 target_link_libraries(chronyw PRIVATE ws2_32)

@@ -31,6 +31,9 @@
 static char s_listen[64]   = {0};
 static char s_root[256]    = DEFAULT_ROOT;
 static char s_chronyc[256] = DEFAULT_CHRONYC;
+static int  s_use_packed   = 1;
+
+extern const struct mg_mem_file mg_packed_files[];
 
 static volatile sig_atomic_t s_quit = 0;
 
@@ -287,9 +290,12 @@ static void ev_handler(struct mg_connection *c, int ev, void *ev_data) {
         handle_csv(c, hm);
     } else {
         memset(&opts, 0, sizeof(opts));
-        opts.root_dir = s_root;
-        opts.ssi_pattern = NULL;
         opts.extra_headers = "Cache-Control: no-cache\r\n";
+        opts.ssi_pattern = NULL;
+        opts.root_dir = s_root;
+        if (s_use_packed) {
+            opts.fs = &mg_fs_packed;
+        }
         mg_http_serve_dir(c, hm, &opts);
     }
 }
@@ -323,6 +329,7 @@ int main(int argc, char *argv[]) {
             }
         } else if (strcmp(argv[i], "-w") == 0 && i + 1 < argc) {
             snprintf(s_root, sizeof(s_root), "%s", argv[++i]);
+            s_use_packed = 0;
         } else if (strcmp(argv[i], "-c") == 0 && i + 1 < argc) {
             snprintf(s_chronyc, sizeof(s_chronyc), "%s", argv[++i]);
         } else if (strcmp(argv[i], "-h") == 0) {
@@ -338,6 +345,7 @@ int main(int argc, char *argv[]) {
     snprintf(s_listen, sizeof(s_listen), "http://0.0.0.0:%d", port);
 
     resolve_chronyc_path();
+    mg_mem_files = mg_packed_files;
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -351,8 +359,8 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    printf("chronyw: http://localhost:%d  (root=%s, chronyc=%s)\n",
-           port, s_root, s_chronyc);
+    printf("chronyw: http://localhost:%d  (%s, chronyc=%s)\n",
+           port, s_use_packed ? "embedded" : s_root, s_chronyc);
 
     while (!s_quit) {
         mg_mgr_poll(&mgr, 200);
