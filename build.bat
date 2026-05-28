@@ -67,14 +67,21 @@ if errorlevel 1 exit /b %errorlevel%
 
 echo [INFO] Building in "%BUILD_DIR%"...
 if defined TARGET (
-  cmake --build "%BUILD_DIR%" --config %CONFIG% --target %TARGET% --parallel
+  call :build_target %TARGET%
 ) else (
-  cmake --build "%BUILD_DIR%" --config %CONFIG% --parallel
+  call :build_target chronyd
+  if errorlevel 1 exit /b %errorlevel%
+  call :build_target chronyc
 )
 if errorlevel 1 exit /b %errorlevel%
 
 echo [INFO] Build finished.
 exit /b 0
+
+:build_target
+echo [INFO] Building target %~1...
+cmake --build "%BUILD_DIR%" --config %CONFIG% --target %~1 --parallel
+exit /b %errorlevel%
 
 :rebuild
 call "%~f0" clean
