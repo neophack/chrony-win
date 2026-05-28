@@ -166,6 +166,17 @@ add_custom_command(
 
 set(CHRONYW_SOURCES
     chronyw.c
+    chronyc_embedded.c
+    array.c
+    cmdparse.c
+    getdate.c
+    memory.c
+    nameserv.c
+    pktlength.c
+    socket.c
+    util.c
+    hash_intmd5.c
+    getopt.c
     third_party/mongoose/mongoose.c
     ${PACKED_FS_C}
 )
@@ -173,8 +184,12 @@ set(CHRONYW_SOURCES
 add_executable(chronyw ${CHRONYW_SOURCES})
 target_include_directories(chronyw PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_definitions(chronyw PRIVATE
+    WINNT
+    FEAT_IPV6
     _CRT_SECURE_NO_WARNINGS
     NOMINMAX
+    _WINSOCK_DEPRECATED_NO_WARNINGS
+    FD_SETSIZE=1024
     MG_ENABLE_PACKED_FS=1
 )
-target_link_libraries(chronyw PRIVATE ws2_32)
+target_link_libraries(chronyw PRIVATE ${WIN_LIBRARIES})

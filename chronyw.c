@@ -7,6 +7,13 @@
  * Usage: chronyw [-p port] [-w webroot] [-c chronyc_path] [-h]
  */
 
+#include "candm.h"
+#include "chronyc_embedded.h"
+
+#ifdef mkdir
+#undef mkdir
+#endif
+
 #include "third_party/mongoose/mongoose.h"
 
 #include <stdio.h>
@@ -15,22 +22,16 @@
 #include <signal.h>
 #include <ctype.h>
 
-#ifdef _WIN32
-#define popen  _popen
-#define pclose _pclose
-#endif
-
 /* ---- Configuration ------------------------------------------------------ */
 
 #define DEFAULT_PORT     8080
 #define DEFAULT_ROOT     "web"
-#define DEFAULT_CHRONYC  "chronyc"
 #define MAX_CMD_LEN      512
-#define MAX_OUTPUT_BYTES (64 * 1024)
 
 static char s_listen[64]   = {0};
 static char s_root[256]    = DEFAULT_ROOT;
-static char s_chronyc[256] = DEFAULT_CHRONYC;
+static char s_daemon_host[256] = "127.0.0.1,::1";
+static int  s_daemon_port = DEFAULT_CANDM_PORT;
 static int  s_use_packed   = 1;
 
 extern const struct mg_mem_file mg_packed_files[];
@@ -103,62 +104,8 @@ static int is_allowed(const char *cmd) {
 
 /* ---- Command Execution -------------------------------------------------- */
 
-static void resolve_chronyc_path(void) {
-#ifdef _WIN32
-    char resolved[MAX_PATH];
-    if (_fullpath(resolved, s_chronyc, sizeof(resolved))) {
-        snprintf(s_chronyc, sizeof(s_chronyc), "%s", resolved);
-    }
-#else
-    char resolved[PATH_MAX];
-    if (realpath(s_chronyc, resolved)) {
-        snprintf(s_chronyc, sizeof(s_chronyc), "%s", resolved);
-    }
-#endif
-}
-
-static char *run_chronyc(const char *flags, const char *cmd) {
-    char line[1024];
-    FILE *fp;
-    char *buf;
-    size_t total;
-    int n;
-
-    if (flags && *flags)
-        n = snprintf(line, sizeof(line), "\"%s\" %s %s 2>&1",
-                     s_chronyc, flags, cmd);
-    else
-        n = snprintf(line, sizeof(line), "\"%s\" %s 2>&1",
-                     s_chronyc, cmd);
-
-    if (n < 0 || n >= (int)sizeof(line)) {
-        buf = (char *)malloc(32);
-        if (buf) strcpy(buf, "Error: command too long");
-        return buf;
-    }
-
-    fp = popen(line, "r");
-    if (!fp) {
-        buf = (char *)malloc(32);
-        if (buf) strcpy(buf, "Error: cannot run chronyc");
-        return buf;
-    }
-
-    buf = (char *)calloc(1, MAX_OUTPUT_BYTES);
-    if (!buf) {
-        pclose(fp);
-        return NULL;
-    }
-
-    total = 0;
-    while (total < MAX_OUTPUT_BYTES - 1) {
-        size_t r = fread(buf + total, 1, MAX_OUTPUT_BYTES - 1 - total, fp);
-        if (r == 0) break;
-        total += r;
-    }
-    buf[total] = '\0';
-    pclose(fp);
-    return buf;
+static char *run_chronyd_command(int csv_mode, const char *cmd) {
+    return chronyc_run_embedded(s_daemon_host, s_daemon_port, csv_mode, cmd);
 }
 
 /* ---- JSON Helpers ------------------------------------------------------- */
@@ -240,7 +187,7 @@ static void handle_exec(struct mg_connection *c, struct mg_http_message *hm) {
         return;
     }
 
-    output = run_chronyc("", cmd);
+    output = run_chronyd_command(0, cmd);
     if (!output) {
         reply_error(c, 500, "execution failed");
         return;
@@ -266,7 +213,7 @@ static void handle_csv(struct mg_connection *c, struct mg_http_message *hm) {
         return;
     }
 
-    output = run_chronyc("-c", cmd);
+    output = run_chronyd_command(1, cmd);
     if (!output) {
         reply_error(c, 500, "execution failed");
         return;
@@ -309,9 +256,11 @@ static void usage(const char *prog) {
         "Options:\n"
         "  -p PORT   HTTP port (default: %d)\n"
         "  -w PATH   Web root directory (default: %s)\n"
-        "  -c PATH   chronyc executable path (default: %s)\n"
+    "  -s HOSTS  chronyd hosts, comma-separated (default: %s)\n"
+    "  -u PORT   chronyd UDP command port (default: %d)\n"
+    "  -c PATH   Ignored for compatibility; chronyw talks to chronyd directly\n"
         "  -h        Show this help\n",
-        prog, DEFAULT_PORT, DEFAULT_ROOT, DEFAULT_CHRONYC);
+    prog, DEFAULT_PORT, DEFAULT_ROOT, s_daemon_host, DEFAULT_CANDM_PORT);
 }
 
 int main(int argc, char *argv[]) {
@@ -330,8 +279,18 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "-w") == 0 && i + 1 < argc) {
             snprintf(s_root, sizeof(s_root), "%s", argv[++i]);
             s_use_packed = 0;
+        } else if (strcmp(argv[i], "-s") == 0 && i + 1 < argc) {
+            snprintf(s_daemon_host, sizeof(s_daemon_host), "%s", argv[++i]);
+        } else if (strcmp(argv[i], "-u") == 0 && i + 1 < argc) {
+            s_daemon_port = atoi(argv[++i]);
+            if (s_daemon_port < 1 || s_daemon_port > 65535) {
+                fprintf(stderr, "Error: invalid chronyd UDP port %d\n", s_daemon_port);
+                return 1;
+            }
         } else if (strcmp(argv[i], "-c") == 0 && i + 1 < argc) {
-            snprintf(s_chronyc, sizeof(s_chronyc), "%s", argv[++i]);
+            fprintf(stderr,
+                    "Warning: -c is ignored; chronyw talks to chronyd directly\n");
+            i++;
         } else if (strcmp(argv[i], "-h") == 0) {
             usage(argv[0]);
             return 0;
@@ -344,7 +303,6 @@ int main(int argc, char *argv[]) {
 
     snprintf(s_listen, sizeof(s_listen), "http://0.0.0.0:%d", port);
 
-    resolve_chronyc_path();
     mg_mem_files = mg_packed_files;
 
     signal(SIGINT, on_signal);
@@ -359,8 +317,8 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    printf("chronyw: http://localhost:%d  (%s, chronyc=%s)\n",
-           port, s_use_packed ? "embedded" : s_root, s_chronyc);
+        printf("chronyw: http://localhost:%d  (%s, chronyd=%s:%d)\n",
+            port, s_use_packed ? "embedded" : s_root, s_daemon_host, s_daemon_port);
 
     while (!s_quit) {
         mg_mgr_poll(&mgr, 200);

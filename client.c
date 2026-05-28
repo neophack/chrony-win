@@ -47,6 +47,32 @@
 #include "socket.h"
 #include "util.h"
 
+#ifndef CHRONYC_PRINTF
+#define CHRONYC_PRINTF printf
+#endif
+
+#ifndef CHRONYC_VFPRINTF
+#define CHRONYC_VFPRINTF vfprintf
+#endif
+
+#ifndef CHRONYC_PUTC
+#define CHRONYC_PUTC putc
+#endif
+
+#ifndef CHRONYC_FFLUSH
+#define CHRONYC_FFLUSH fflush
+#endif
+
+#ifndef CHRONYC_FERROR
+#define CHRONYC_FERROR ferror
+#endif
+
+#define printf CHRONYC_PRINTF
+#define vfprintf CHRONYC_VFPRINTF
+#define putc CHRONYC_PUTC
+#define fflush CHRONYC_FFLUSH
+#define ferror CHRONYC_FERROR
+
 #ifdef FEAT_READLINE
 #include <editline/readline.h>
 #endif
