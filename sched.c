@@ -33,6 +33,7 @@
 #include "array.h"
 #include "sched.h"
 #include "memory.h"
+#include "socket.h"
 #include "util.h"
 #include "local.h"
 #include "logging.h"
@@ -42,6 +43,94 @@
 #ifdef _WIN32
 static WSADATA wsa_data;
 static int wsa_initialized = 0;
+static SOCKET wakeup_read_fd = INVALID_SOCKET;
+static SOCKET wakeup_write_fd = INVALID_SOCKET;
+
+static void
+close_wakeup_socket(SOCKET *fd)
+{
+  if (*fd != INVALID_SOCKET) {
+    closesocket(*fd);
+    *fd = INVALID_SOCKET;
+  }
+}
+
+static void
+create_wakeup_sockets(void)
+{
+  SOCKET listener = INVALID_SOCKET;
+  SOCKET connector = INVALID_SOCKET;
+  SOCKET acceptor = INVALID_SOCKET;
+  struct sockaddr_in addr;
+  int addrlen = sizeof(addr);
+  u_long nonblocking = 1;
+
+  listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (listener == INVALID_SOCKET)
+    goto error;
+
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  addr.sin_port = 0;
+
+  if (bind(listener, (struct sockaddr *)&addr, sizeof(addr)) < 0 ||
+      listen(listener, 1) < 0 ||
+      getsockname(listener, (struct sockaddr *)&addr, &addrlen) < 0)
+    goto error;
+
+  connector = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (connector == INVALID_SOCKET)
+    goto error;
+
+  if (connect(connector, (struct sockaddr *)&addr, addrlen) < 0)
+    goto error;
+
+  acceptor = accept(listener, NULL, NULL);
+  if (acceptor == INVALID_SOCKET)
+    goto error;
+
+  if (ioctlsocket(connector, FIONBIO, &nonblocking) != 0 ||
+      ioctlsocket(acceptor, FIONBIO, &nonblocking) != 0)
+    goto error;
+
+  wakeup_read_fd = (int)connector;
+  wakeup_write_fd = (int)acceptor;
+  closesocket(listener);
+  return;
+
+error:
+  if (listener != INVALID_SOCKET)
+    closesocket(listener);
+  if (connector != INVALID_SOCKET)
+    closesocket(connector);
+  if (acceptor != INVALID_SOCKET)
+    closesocket(acceptor);
+  LOG_FATAL("Could not create scheduler wakeup sockets");
+}
+
+static void
+wake_main_loop(void)
+{
+  char byte = 0;
+
+  if (wakeup_write_fd != INVALID_SOCKET)
+    send(wakeup_write_fd, &byte, 1, 0);
+}
+
+static int
+drain_wakeup_socket(fd_set *read_fds)
+{
+  char buffer[16];
+
+  if (!read_fds || wakeup_read_fd == INVALID_SOCKET || !FD_ISSET(wakeup_read_fd, read_fds))
+    return 0;
+
+  FD_CLR(wakeup_read_fd, read_fds);
+  recv(wakeup_read_fd, buffer, sizeof(buffer), 0);
+
+  return 1;
+}
 
 void SCH_InitWinsock(void) {
   if (!wsa_initialized) {
@@ -51,9 +140,15 @@ void SCH_InitWinsock(void) {
     }
     wsa_initialized = 1;
   }
+
+  if (wakeup_read_fd == INVALID_SOCKET || wakeup_write_fd == INVALID_SOCKET)
+    create_wakeup_sockets();
 }
 
 void SCH_CleanupWinsock(void) {
+  close_wakeup_socket(&wakeup_read_fd);
+  close_wakeup_socket(&wakeup_write_fd);
+
   if (wsa_initialized) {
     WSACleanup();
     wsa_initialized = 0;
@@ -717,6 +812,20 @@ fill_fd_sets(fd_set **read_fds, fd_set **write_fds, fd_set **except_fds)
     *write_fds = NULL;
   if (!ex)
     *except_fds = NULL;
+
+#ifdef _WIN32
+  if (wakeup_read_fd != INVALID_SOCKET) {
+    if (!*read_fds) {
+      rd = *read_fds;
+      FD_ZERO(rd);
+      *read_fds = rd;
+    } else {
+      rd = *read_fds;
+    }
+
+    FD_SET(wakeup_read_fd, rd);
+  }
+#endif
 }
 
 /* ================================================== */
@@ -805,7 +914,7 @@ SCH_MainLoop(void)
 {
   fd_set read_fds, write_fds, except_fds;
   fd_set *p_read_fds, *p_write_fds, *p_except_fds;
-  int status, errsv;
+  int status, errsv, select_highest_fd;
   struct timeval tv, saved_tv, *ptv;
   struct timespec ts, now, saved_now, cooked;
   double err;
@@ -841,10 +950,16 @@ SCH_MainLoop(void)
 
     /* if there are no file descriptors being waited on and no
        timeout set, this is clearly ridiculous, so stop the run */
-    if (!ptv && !p_read_fds && !p_write_fds)
+    if (!ptv && one_highest_fd == 0)
       LOG_FATAL("Nothing to do");
 
-    status = select(one_highest_fd, p_read_fds, p_write_fds, p_except_fds, ptv);
+    select_highest_fd = one_highest_fd;
+#ifdef _WIN32
+    if (wakeup_read_fd != INVALID_SOCKET && select_highest_fd == 0)
+      select_highest_fd = 1;
+#endif
+
+    status = select(select_highest_fd, p_read_fds, p_write_fds, p_except_fds, ptv);
 #ifdef _WIN32
     errsv = WSAGetLastError();
 #else
@@ -876,6 +991,11 @@ SCH_MainLoop(void)
       }
     } else if (status > 0) {
       /* A file descriptor is ready for input or output */
+      status -= drain_wakeup_socket(p_read_fds);
+
+      if (status <= 0)
+        continue;
+
       dispatch_filehandlers(status, p_read_fds, p_write_fds, p_except_fds);
     } else {
       /* No descriptors readable, timeout must have elapsed.
@@ -896,6 +1016,10 @@ void
 SCH_QuitProgram(void)
 {
   need_to_exit = 1;
+
+#ifdef _WIN32
+  wake_main_loop();
+#endif
 }
 
 /* ================================================== */
