@@ -75,7 +75,57 @@
 /* Windows POSIX compatibility layer */
 #include "compat_win32.h"
 
-#else /* !_WIN32 - Unix/POSIX systems */
+#elif defined(__QNXNTO__) || defined(__QNX__) || defined(QNX)
+
+/* QNX Neutrino - POSIX-compliant RTOS */
+#include <arpa/inet.h>
+#include <assert.h>
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <float.h>
+#include <glob.h>
+#include <grp.h>
+#include <inttypes.h>
+#include <limits.h>
+#include <math.h>
+#include <netinet/in.h>
+#include <pwd.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <sys/neutrino.h>
+#include <time.h>
+#include <unistd.h>
+
+/* QNX-specific compatibility */
+#ifndef SA_RESTART
+#define SA_RESTART 0  /* Not supported on QNX, restart syscalls manually */
+#endif
+
+/* QNX in_pktinfo uses ipi_addr (BSD-style), not ipi_spec_dst (Linux) */
+#define ipi_spec_dst ipi_addr
+
+/* mkdirat() is not available on QNX - emulate with mkdir().
+   The caller must have the full path available. */
+static inline int qnx_mkdirat(int dir_fd, const char *pathname, mode_t mode) {
+  (void)dir_fd;
+  return mkdir(pathname, mode);
+}
+#define mkdirat(dir_fd, pathname, mode) qnx_mkdirat(dir_fd, pathname, mode)
+
+#else /* !_WIN32 && !__QNXNTO__ - Unix/POSIX systems */
 
 #include <arpa/inet.h>
 #include <assert.h>
@@ -115,6 +165,6 @@
 #include <sys/random.h>
 #endif
 
-#endif /* _WIN32 */
+#endif /* platform */
 
 #endif /* GOT_SYSINCL_H */

@@ -4,42 +4,114 @@ project(chrony C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-# Include source directory for header resolution
-include_directories(${CMAKE_SOURCE_DIR})
+# NOTE: Do NOT use include_directories(${CMAKE_SOURCE_DIR}) globally,
+# as it causes chrony's sched.h to mask the system <sched.h> on QNX.
+# Internal includes use #include "file.h" syntax which resolves correctly
+# from the source file's own directory.
 
-# MSVC warning suppression
-if(MSVC)
-    add_compile_options(/W3 /wd4996 /wd4244 /wd4267 /wd4018 /wd4101 /wd4013 /wd4090)
+# ============================================================================
+# Platform detection and configuration
+# ============================================================================
+
+if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
+    # QNX Neutrino platform
+    set(QNX_BUILD TRUE)
+    message(STATUS "Building for QNX Neutrino")
+elseif(WIN32 OR MINGW)
+    # Windows (MSVC or MinGW)
+    set(WIN_BUILD TRUE)
+    message(STATUS "Building for Windows")
+else()
+    # Generic Unix/Linux
+    set(UNIX_BUILD TRUE)
+    message(STATUS "Building for Unix/Linux")
 endif()
 
-# Common compile definitions
-set(COMMON_DEFINITIONS
-    WINNT
-    FEAT_CMDMON
-    FEAT_REFCLOCK
-    FEAT_IPV6
-    FEAT_DEBUG
-    HAVE_IN_PKTINFO
-    HAVE_IN6_PKTINFO
-    _CRT_SECURE_NO_WARNINGS
-    NOMINMAX
-    _WINSOCK_DEPRECATED_NO_WARNINGS
-    FD_SETSIZE=1024
-)
+# ============================================================================
+# Compiler-specific options
+# ============================================================================
 
-# Windows link libraries
-set(WIN_LIBRARIES
-    ws2_32
-    advapi32
-    iphlpapi
-    bcrypt
-    shell32
-)
+if(WIN_BUILD)
+    if(MSVC)
+        add_compile_options(/W3 /wd4996 /wd4244 /wd4267 /wd4018 /wd4101 /wd4013 /wd4090)
+    endif()
+elseif(QNX_BUILD)
+    # QNX aarch64 compiler options - match the qgptp pattern
+    add_compile_options(-O2 -fomit-frame-pointer -Wall)
+else()
+    add_compile_options(-Wall)
+endif()
 
-# Optional: OpenSSL for NTS support
-find_package(OpenSSL QUIET)
+# ============================================================================
+# Platform-specific compile definitions
+# ============================================================================
 
-# NTS source files (only if OpenSSL found)
+if(WIN_BUILD)
+    set(COMMON_DEFINITIONS
+        WINNT
+        FEAT_CMDMON
+        FEAT_REFCLOCK
+        FEAT_IPV6
+        FEAT_DEBUG
+        HAVE_IN_PKTINFO
+        HAVE_IN6_PKTINFO
+        _CRT_SECURE_NO_WARNINGS
+        NOMINMAX
+        _WINSOCK_DEPRECATED_NO_WARNINGS
+        FD_SETSIZE=1024
+    )
+    set(PLATFORM_LIBRARIES
+        ws2_32
+        advapi32
+        iphlpapi
+        bcrypt
+        shell32
+    )
+elseif(QNX_BUILD)
+    set(COMMON_DEFINITIONS
+        QNX
+        FEAT_CMDMON
+        FEAT_REFCLOCK
+        FEAT_IPV6
+        FEAT_DEBUG
+        HAVE_IN_PKTINFO
+        HAVE_IN6_PKTINFO
+        HAVE_CLOCK_GETTIME
+        HAVE_PTHREAD_SETSCHEDPARAM
+        HAVE_MLOCKALL
+        USE_PTHREAD_ASYNCDNS
+    )
+    set(PLATFORM_LIBRARIES
+        socket
+        m
+    )
+else()
+    set(COMMON_DEFINITIONS
+        LINUX
+        FEAT_CMDMON
+        FEAT_REFCLOCK
+        FEAT_IPV6
+        FEAT_DEBUG
+        HAVE_IN_PKTINFO
+        HAVE_IN6_PKTINFO
+        HAVE_CLOCK_GETTIME
+        HAVE_PTHREAD_SETSCHEDPARAM
+    )
+    set(PLATFORM_LIBRARIES
+        pthread
+        m
+        rt
+    )
+endif()
+
+# ============================================================================
+# Optional: OpenSSL for NTS support (Windows/Unix only for now)
+# ============================================================================
+
+if(NOT QNX_BUILD)
+    find_package(OpenSSL QUIET)
+endif()
+
 set(NTS_SOURCES)
 if(OpenSSL_FOUND)
     set(NTS_SOURCES
@@ -55,11 +127,12 @@ else()
     message(STATUS "OpenSSL not found - NTS support disabled")
 endif()
 
-# ---------------------------------------------------------------------------
-# chronyd (daemon)
-# ---------------------------------------------------------------------------
-set(CHRONYD_SOURCES
-    # Core sources from Makefile.in
+# ============================================================================
+# Source file lists
+# ============================================================================
+
+# Core sources (common across all platforms)
+set(CORE_SOURCES
     addrfilt.c
     array.c
     clientlog.c
@@ -93,34 +166,52 @@ set(CHRONYD_SOURCES
     sys_null.c
     tempcomp.c
     util.c
-    # EXTRA_OBJS for Windows
     sys_generic.c
-    sys_windows.c
     cmdmon.c
     manual.c
     pktlength.c
     refclock.c
-    refclock_shm.c
     refclock_sock.c
     hwclock.c
     hash_intmd5.c
-    # Compatibility sources
     compat_glob.c
     getopt.c
 )
 
-add_executable(chronyd ${CHRONYD_SOURCES} ${NTS_SOURCES})
+# Platform-specific sources for chronyd
+if(WIN_BUILD)
+    set(CHRONYD_PLATFORM_SOURCES
+        sys_windows.c
+    )
+elseif(QNX_BUILD)
+    set(CHRONYD_PLATFORM_SOURCES
+        sys_qnx.c
+        sys_posix.c
+    )
+else()
+    set(CHRONYD_PLATFORM_SOURCES
+        sys_linux.c
+        sys_posix.c
+    )
+endif()
+
+# ============================================================================
+# chronyd (daemon)
+# ============================================================================
+
+add_executable(chronyd ${CORE_SOURCES} ${CHRONYD_PLATFORM_SOURCES} ${NTS_SOURCES})
 target_compile_definitions(chronyd PRIVATE ${COMMON_DEFINITIONS})
-target_link_libraries(chronyd PRIVATE ${WIN_LIBRARIES})
+target_link_libraries(chronyd PRIVATE ${PLATFORM_LIBRARIES})
 
 if(OpenSSL_FOUND)
     target_compile_definitions(chronyd PRIVATE FEAT_NTS)
     target_link_libraries(chronyd PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 endif()
 
-# ---------------------------------------------------------------------------
+# ============================================================================
 # chronyc (client)
-# ---------------------------------------------------------------------------
+# ============================================================================
+
 set(CHRONYC_SOURCES
     array.c
     client.c
@@ -136,60 +227,92 @@ set(CHRONYC_SOURCES
 )
 
 add_executable(chronyc ${CHRONYC_SOURCES})
-target_compile_definitions(chronyc PRIVATE
-    WINNT
-    FEAT_IPV6
-    _CRT_SECURE_NO_WARNINGS
-    NOMINMAX
-    _WINSOCK_DEPRECATED_NO_WARNINGS
-    FD_SETSIZE=1024
-)
-target_link_libraries(chronyc PRIVATE ${WIN_LIBRARIES})
+if(WIN_BUILD)
+    target_compile_definitions(chronyc PRIVATE
+        WINNT
+        FEAT_IPV6
+        _CRT_SECURE_NO_WARNINGS
+        NOMINMAX
+        _WINSOCK_DEPRECATED_NO_WARNINGS
+        FD_SETSIZE=1024
+    )
+elseif(QNX_BUILD)
+    target_compile_definitions(chronyc PRIVATE
+        QNX
+        FEAT_IPV6
+    )
+else()
+    target_compile_definitions(chronyc PRIVATE
+        LINUX
+        FEAT_IPV6
+    )
+endif()
+target_link_libraries(chronyc PRIVATE ${PLATFORM_LIBRARIES})
 
-# ---------------------------------------------------------------------------
-# chronyw (web interface)
-# ---------------------------------------------------------------------------
+# ============================================================================
+# chronyw (web interface) - Windows and QNX
+# ============================================================================
 
-# Pack web files into C source
-set(PACKED_FS_C ${CMAKE_BINARY_DIR}/packed_fs.c)
-set(WEB_FILES
-    ${CMAKE_SOURCE_DIR}/web/index.html
-    ${CMAKE_SOURCE_DIR}/web/style.css
-    ${CMAKE_SOURCE_DIR}/web/app.js
-)
-add_custom_command(
-    OUTPUT ${PACKED_FS_C}
-    COMMAND ${CMAKE_COMMAND} -E env python ${CMAKE_SOURCE_DIR}/pack_web.py ${PACKED_FS_C}
-    DEPENDS ${WEB_FILES} ${CMAKE_SOURCE_DIR}/pack_web.py
-    COMMENT "Packing web files into packed_fs.c"
-)
+if(WIN_BUILD OR QNX_BUILD)
+    # Pack web files into C source
+    set(PACKED_FS_C ${CMAKE_BINARY_DIR}/packed_fs.c)
+    set(WEB_FILES
+        ${CMAKE_SOURCE_DIR}/web/index.html
+        ${CMAKE_SOURCE_DIR}/web/style.css
+        ${CMAKE_SOURCE_DIR}/web/app.js
+    )
 
-set(CHRONYW_SOURCES
-    chronyw.c
-    chronyc_embedded.c
-    array.c
-    cmdparse.c
-    getdate.c
-    memory.c
-    nameserv.c
-    pktlength.c
-    socket.c
-    util.c
-    hash_intmd5.c
-    getopt.c
-    third_party/mongoose/mongoose.c
-    ${PACKED_FS_C}
-)
+    # Use python3 on QNX/Linux, python on Windows
+    if(QNX_BUILD)
+        set(PYTHON_EXE python3)
+    else()
+        set(PYTHON_EXE python)
+    endif()
 
-add_executable(chronyw ${CHRONYW_SOURCES})
-target_include_directories(chronyw PRIVATE ${CMAKE_SOURCE_DIR})
-target_compile_definitions(chronyw PRIVATE
-    WINNT
-    FEAT_IPV6
-    _CRT_SECURE_NO_WARNINGS
-    NOMINMAX
-    _WINSOCK_DEPRECATED_NO_WARNINGS
-    FD_SETSIZE=1024
-    MG_ENABLE_PACKED_FS=1
-)
-target_link_libraries(chronyw PRIVATE ${WIN_LIBRARIES})
+    add_custom_command(
+        OUTPUT ${PACKED_FS_C}
+        COMMAND ${CMAKE_COMMAND} -E env ${PYTHON_EXE} ${CMAKE_SOURCE_DIR}/pack_web.py ${PACKED_FS_C}
+        DEPENDS ${WEB_FILES} ${CMAKE_SOURCE_DIR}/pack_web.py
+        COMMENT "Packing web files into packed_fs.c"
+    )
+
+    set(CHRONYW_SOURCES
+        chronyw.c
+        chronyc_embedded.c
+        array.c
+        cmdparse.c
+        getdate.c
+        memory.c
+        nameserv.c
+        pktlength.c
+        socket.c
+        util.c
+        hash_intmd5.c
+        getopt.c
+        third_party/mongoose/mongoose.c
+        ${PACKED_FS_C}
+    )
+
+    add_executable(chronyw ${CHRONYW_SOURCES})
+    target_include_directories(chronyw PRIVATE ${CMAKE_SOURCE_DIR})
+
+    if(WIN_BUILD)
+        target_compile_definitions(chronyw PRIVATE
+            WINNT
+            FEAT_IPV6
+            _CRT_SECURE_NO_WARNINGS
+            NOMINMAX
+            _WINSOCK_DEPRECATED_NO_WARNINGS
+            FD_SETSIZE=1024
+            MG_ENABLE_PACKED_FS=1
+        )
+    elseif(QNX_BUILD)
+        target_compile_definitions(chronyw PRIVATE
+            QNX
+            FEAT_IPV6
+            MG_ARCH=MG_ARCH_UNIX
+            MG_ENABLE_PACKED_FS=1
+        )
+    endif()
+    target_link_libraries(chronyw PRIVATE ${PLATFORM_LIBRARIES})
+endif()

@@ -44,11 +44,15 @@
 #define PPS_LOCK_LIMIT 0.4
 
 /* list of refclock drivers */
+#ifndef QNX
 extern RefclockDriver RCL_SHM_driver;
+#endif
 extern RefclockDriver RCL_SOCK_driver;
+#ifndef QNX
 extern RefclockDriver RCL_PPS_driver;
 extern RefclockDriver RCL_PHC_driver;
 extern RefclockDriver RCL_RTC_driver;
+#endif
 
 struct FilterSample {
   double offset;
@@ -154,15 +158,31 @@ RCL_AddRefclock(RefclockParameters *params)
   *(RCL_Instance *)ARR_GetNewElement(refclocks) = inst;
 
   if (strcmp(params->driver_name, "SHM") == 0) {
+#ifndef QNX
     inst->driver = &RCL_SHM_driver;
+#else
+    LOG_FATAL("SHM refclock not supported on QNX");
+#endif
   } else if (strcmp(params->driver_name, "SOCK") == 0) {
     inst->driver = &RCL_SOCK_driver;
   } else if (strcmp(params->driver_name, "PPS") == 0) {
+#ifndef QNX
     inst->driver = &RCL_PPS_driver;
+#else
+    LOG_FATAL("PPS refclock not supported on QNX");
+#endif
   } else if (strcmp(params->driver_name, "PHC") == 0) {
+#ifndef QNX
     inst->driver = &RCL_PHC_driver;
+#else
+    LOG_FATAL("PHC refclock not supported on QNX");
+#endif
   } else if (strcmp(params->driver_name, "RTC") == 0) {
+#ifndef QNX
     inst->driver = &RCL_RTC_driver;
+#else
+    LOG_FATAL("RTC refclock not supported on QNX");
+#endif
   } else {
     LOG_FATAL("unknown refclock driver %s", params->driver_name);
   }

@@ -1,3 +1,4 @@
 build/
 build-win/
 packed_fs.c
+build-qnx/

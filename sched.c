@@ -156,6 +156,16 @@ void SCH_CleanupWinsock(void) {
 }
 #endif
 
+/* Non-Windows (POSIX) wakeup stub - no socket-based wakeup needed */
+#ifndef _WIN32
+static int
+drain_wakeup_socket(fd_set *read_fds)
+{
+  (void)read_fds;
+  return 0;
+}
+#endif
+
 /* ================================================== */
 
 /* Flag indicating that we are initialised */
