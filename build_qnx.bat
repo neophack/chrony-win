@@ -28,7 +28,7 @@ exit /b 1
 :: ============================================================
 :do_clean
 echo [CLEAN] Cleaning chrony QNX build...
-docker exec %DOCKER_CONTAINER% bash -c "cd %CHRONY_ROOT_DIR_DOCKER% && rm -rf build-qnx chronyd chronyc" 2>nul
+docker exec %DOCKER_CONTAINER% bash -c "cd %CHRONY_ROOT_DIR_DOCKER% && rm -rf build-qnx chronyd chronyc chronyw sys2phc" 2>nul
 echo Done.
 exit /b 0
 
@@ -75,6 +75,10 @@ if exist "%~dp0chronyd" (
 
 if exist "%~dp0chronyc" (
     echo [OK] Build successful. Binary: %~dp0chronyc
+)
+
+if exist "%~dp0sys2phc" (
+    echo [OK] Build successful. Binary: %~dp0sys2phc
 )
 
 endlocal

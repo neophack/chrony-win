@@ -154,6 +154,15 @@ else
     echo "WARNING: chronyc binary not found"
 fi
 
+if [ -f "$BUILD_DIR/sys2phc" ]; then
+    echo "SUCCESS: sys2phc built"
+    ntoaarch64-strip -o "$CHRONY_ROOT_DIR/sys2phc" "$BUILD_DIR/sys2phc"
+    echo "Stripped binary: $CHRONY_ROOT_DIR/sys2phc"
+    ls -la "$CHRONY_ROOT_DIR/sys2phc"
+else
+    echo "WARNING: sys2phc binary not found"
+fi
+
 if [ -f "$BUILD_DIR/chronyw" ]; then
     echo "SUCCESS: chronyw built"
     ntoaarch64-strip -o "$CHRONY_ROOT_DIR/chronyw" "$BUILD_DIR/chronyw"

@@ -502,6 +502,7 @@ int main
   const char *progname = argv[0];
   char *user = NULL, *log_file = NULL;
   struct passwd *pw;
+  struct passwd fallback_pw;
   int opt, debug = 0, nofork = 0, address_family = IPADDR_UNSPEC;
   int do_init_rtc = 0, restarted = 0, client_only = 0, timeout = -1;
   int scfilter_level = 0, lock_memory = 0, sched_priority = 0;
@@ -656,9 +657,24 @@ int main
   if (!user)
     user = CNF_GetUser();
 
-  pw = getpwnam(user);
-  if (!pw)
-    LOG_FATAL("Could not get user/group ID of %s", user);
+  pw = NULL;
+  if (user && user[0])
+    pw = getpwnam(user);
+
+  if (!pw) {
+#ifdef FEAT_PRIVDROP
+    LOG_FATAL("Could not get user/group ID of %s", user ? user : "");
+#else
+    memset(&fallback_pw, 0, sizeof (fallback_pw));
+    fallback_pw.pw_name = user;
+    fallback_pw.pw_uid = geteuid();
+    fallback_pw.pw_gid = getegid();
+    pw = &fallback_pw;
+
+    if (user && user[0])
+      LOG(LOGS_WARN, "Could not get user/group ID of %s, continuing with current process credentials", user);
+#endif
+  }
 
   /* Create directories for sockets, log files, and dump files */
   CNF_CreateDirs(pw->pw_uid, pw->pw_gid);

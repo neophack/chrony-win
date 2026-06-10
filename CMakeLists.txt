@@ -250,6 +250,16 @@ endif()
 target_link_libraries(chronyc PRIVATE ${PLATFORM_LIBRARIES})
 
 # ============================================================================
+# sys2phc (QNX only)
+# ============================================================================
+
+if(QNX_BUILD)
+    add_executable(sys2phc sys2phc.c)
+    target_compile_definitions(sys2phc PRIVATE QNX)
+    target_link_libraries(sys2phc PRIVATE ${PLATFORM_LIBRARIES})
+endif()
+
+# ============================================================================
 # chronyw (web interface) - Windows and QNX
 # ============================================================================
 
